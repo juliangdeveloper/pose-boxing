@@ -1,0 +1,7 @@
+{
+  "name": "pose-boxing",
+  "version": "1.0.0",
+  "description": "Boxing Fury controlled with body poses via pose-engine",
+  "license": "MIT",
+  "private": true
+}

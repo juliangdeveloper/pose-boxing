@@ -1,0 +1,15 @@
+{
+  "name": "Pose Boxing",
+  "short_name": "Pose Boxing",
+  "version": "1.0.0",
+  "start_url": "./?v=1.0.0",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05060a",
+  "theme_color": "#05060a",
+  "icons": [
+    { "src": "assets/icon-512.png?v=1.0.0", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-180.png?v=1.0.0", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}
