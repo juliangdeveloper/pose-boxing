@@ -3,6 +3,7 @@ import { isModifierCode } from "./adapters.js?v=1.4.0";
 export function createSheet(options) {
   const o = Object.assign({ wrap: null, textEl: null, heldEl: null, clearBtn: null, isActive: null }, options || {});
   const marks = new Map();
+  const touchMarks = new Map();
   function active() {
     return o.isActive ? o.isActive() : (o.wrap ? !o.wrap.hidden : false);
   }
@@ -89,13 +90,49 @@ export function createSheet(options) {
       span.classList.add("past");
     }
   }
+  function setTouchMarkers(list) {
+    lastTouchList = Array.isArray(list) ? list.slice() : [];
+    const seen = new Set();
+    (Array.isArray(list) ? list : []).forEach((entry) => {
+      if (!entry || typeof entry.token !== "string") return;
+      seen.add(entry.token);
+      let mark = touchMarks.get(entry.token);
+      if (!mark) {
+        mark = document.createElement("span");
+        mark.className = "sheet-touch";
+        mark.dataset.token = entry.token;
+        mark.textContent = "Toque";
+        o.textEl.appendChild(mark);
+        touchMarks.set(entry.token, mark);
+      }
+      mark.style.left = (entry.x * 100) + "%";
+      mark.style.top = (entry.y * 100) + "%";
+    });
+    Array.from(touchMarks.keys()).forEach((token) => {
+      if (seen.has(token)) return;
+      const mark = touchMarks.get(token);
+      if (mark) mark.remove();
+      touchMarks.delete(token);
+    });
+  }
+  function setTouchHeld(token, on) {
+    const mark = touchMarks.get(token);
+    if (mark) mark.classList.toggle("held", !!on);
+  }
   function clear() {
     if (o.textEl) o.textEl.textContent = "";
+    Array.from(touchMarks.values()).forEach((mark) => mark.remove());
+    touchMarks.clear();
     if (o.heldEl) o.heldEl.textContent = "";
     marks.clear();
+    reAddTouchMarkers();
+  }
+  let lastTouchList = [];
+  function reAddTouchMarkers() {
+    if (lastTouchList.length) setTouchMarkers(lastTouchList);
   }
   document.addEventListener("keydown", onDown);
   document.addEventListener("keyup", onUp);
   if (o.clearBtn) o.clearBtn.addEventListener("click", clear);
-  return { clear };
+  return { clear, setTouchMarkers, setTouchHeld };
 }

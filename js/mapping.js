@@ -1,5 +1,6 @@
 import { TRIGGER, cloneCombo, defaultCombosFor, getAdapter, ACTIVE_ADAPTER_ID, originOfUrl, hostnameOfUrl, normalizeUrl } from "./adapters.js?v=1.4.0";
 import { normalizeCombo } from "./keys.js?v=1.4.0";
+import { isTouchAction, normalizeTouch } from "./touch.js?v=1.4.0";
 export const MAPPING_KEY_PREFIX = "pose-boxing.mapping.";
 export const LEGACY_MAPPING_KEY = "pose-boxing.mapping";
 export const PROFILES_KEY = "pose-boxing.profiles";
@@ -68,10 +69,14 @@ export function cleanMappingValue(raw, adapter) {
   const out = {};
   Object.keys(raw).forEach((token) => {
     if (!parseToken(token)) return;
-    const combo = cloneCombo(raw[token]);
-    if (combo) out[token] = combo;
+    const action = cloneAction(raw[token]);
+    if (action) out[token] = action;
   });
   return out;
+}
+export function cloneAction(value) {
+  if (isTouchAction(value)) return normalizeTouch(value);
+  return cloneCombo(value);
 }
 export function loadProfiles() {
   const raw = readJSON(PROFILES_KEY, []);
@@ -271,11 +276,25 @@ export function validateMapping(savedMapping, adapter, validTokens) {
   Object.keys(savedMapping).forEach((token) => {
     if (validTokens && !validTokens.has(token)) return;
     if (!parseToken(token)) return;
-    const combo = cloneCombo(savedMapping[token]);
-    if (combo) base[token] = combo;
+    const action = cloneAction(savedMapping[token]);
+    if (action) base[token] = action;
     else delete base[token];
   });
   return base;
+}
+export function actionFor(mapping, token) {
+  if (!mapping) return null;
+  return cloneAction(mapping[token]);
+}
+export function setAction(mapping, token, action) {
+  const clean = cloneAction(action);
+  if (!clean) return mapping;
+  mapping[token] = clean;
+  return mapping;
+}
+export function removeAction(mapping, token) {
+  if (mapping && token) delete mapping[token];
+  return mapping;
 }
 export function comboFor(mapping, token) {
   if (!mapping) return null;

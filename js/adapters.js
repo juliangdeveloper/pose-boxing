@@ -1,4 +1,5 @@
 import { keyForCode, normalizeCombo } from "./keys.js?v=1.4.0";
+import { dispatchTouchAt, normalizeTouch } from "./touch.js?v=1.4.0";
 export const TARGET = Object.freeze({ DOCUMENT: "document", IFRAME: "iframe" });
 export const TRIGGER = Object.freeze({ PRESS: "press", HOLD: "hold" });
 export const NATIVE_HANDLER = "poseBoxing";
@@ -200,8 +201,9 @@ export function dispatchKeyEvent(target, type, code, mods) {
   return true;
 }
 export function createComboDispatcher(options) {
-  const opts = Object.assign({ getFrame: null, onUnreachable: null }, options || {});
+  const opts = Object.assign({ getFrame: null, onUnreachable: null, getAreaEl: null }, options || {});
   const held = new Set();
+  const heldTouch = new Set();
   function native() {
     return isNativeBridge();
   }
@@ -362,6 +364,30 @@ export function createComboDispatcher(options) {
     }, PULSE_MS);
   }
   function releaseAll(adapter) {
+    if (adapter) {
+      const tPrefix = adapter.id + ":";
+      const tHeld = Array.from(heldTouch).filter((key) => key.indexOf(tPrefix) === 0);
+      tHeld.forEach((key) => {
+        heldTouch.delete(key);
+        const pt = key.slice(tPrefix.length);
+        try {
+          const parsed = JSON.parse(pt);
+          if (!parsed) return;
+          if (isWebAdapter(adapter) && native()) {
+            nativePost(undefined, { type: "touch", phase: "up", tap: false, x: parsed.x, y: parsed.y });
+          } else if (!isWebAdapter(adapter)) {
+            const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;
+            if (area && typeof area.getBoundingClientRect === "function") {
+              const r = area.getBoundingClientRect();
+              dispatchTouchAt(window, r.left + parsed.x * r.width, r.top + parsed.y * r.height, "up", false);
+            }
+          } else if (reachable(adapter)) {
+            const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
+            if (frame && frame.contentWindow) dispatchTouchAt(frame.contentWindow, parsed.x * frame.clientWidth, parsed.y * frame.clientHeight, "up", false);
+          }
+        } catch (e) {}
+      });
+    }
     if (!adapter) return;
     const prefix = adapter.id + ":";
     const codes = Array.from(held).filter((key) => key.indexOf(prefix) === 0).map((key) => key.slice(prefix.length));
@@ -399,5 +425,79 @@ export function createComboDispatcher(options) {
   function heldCount() {
     return held.size;
   }
-  return { keyDown, keyUp, pulse, releaseAll, heldCount };
+  function touchKey(adapter, pt) {
+    return adapter.id + ":" + JSON.stringify({ x: pt.x, y: pt.y });
+  }
+  function touchDown(adapter, touch) {
+    const pt = normalizeTouch(touch);
+    if (!pt) return false;
+    if (isWebAdapter(adapter) && native()) {
+      if (heldTouch.has(touchKey(adapter, pt))) return false;
+      heldTouch.add(touchKey(adapter, pt));
+      return nativePost(undefined, { type: "touch", phase: "down", tap: false, x: pt.x, y: pt.y });
+    }
+    if (!reachable(adapter)) return false;
+    const key = touchKey(adapter, pt);
+    if (heldTouch.has(key)) return false;
+    heldTouch.add(key);
+    if (isWebAdapter(adapter)) {
+      const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
+      if (!frame || !frame.contentWindow) return false;
+      return dispatchTouchAt(frame.contentWindow, pt.x * frame.clientWidth, pt.y * frame.clientHeight, "down", false);
+    }
+    const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;
+    if (!area || typeof area.getBoundingClientRect !== "function") return false;
+    const r = area.getBoundingClientRect();
+    return dispatchTouchAt(window, r.left + pt.x * r.width, r.top + pt.y * r.height, "down", false);
+  }
+  function touchUp(adapter, touch) {
+    const pt = normalizeTouch(touch);
+    if (!pt) return false;
+    const key = touchKey(adapter, pt);
+    if (isWebAdapter(adapter) && native()) {
+      if (!heldTouch.delete(key)) return false;
+      return nativePost(undefined, { type: "touch", phase: "up", tap: false, x: pt.x, y: pt.y });
+    }
+    if (!heldTouch.delete(key)) return false;
+    if (isWebAdapter(adapter)) {
+      const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
+      if (!frame || !frame.contentWindow) return false;
+      return dispatchTouchAt(frame.contentWindow, pt.x * frame.clientWidth, pt.y * frame.clientHeight, "up", false);
+    }
+    const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;
+    if (!area || typeof area.getBoundingClientRect !== "function") return false;
+    const r = area.getBoundingClientRect();
+    return dispatchTouchAt(window, r.left + pt.x * r.width, r.top + pt.y * r.height, "up", false);
+  }
+  function touchPulse(adapter, touch) {
+    const pt = normalizeTouch(touch);
+    if (!pt) return false;
+    if (isWebAdapter(adapter) && native()) {
+      heldTouch.add(touchKey(adapter, pt));
+      const sentDown = nativePost(undefined, { type: "touch", phase: "down", tap: true, x: pt.x, y: pt.y });
+      const sentUp = nativePost(undefined, { type: "touch", phase: "up", tap: true, x: pt.x, y: pt.y });
+      heldTouch.delete(touchKey(adapter, pt));
+      return sentDown && sentUp;
+    }
+    if (!reachable(adapter)) return false;
+    if (isWebAdapter(adapter)) {
+      const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
+      if (!frame || !frame.contentWindow) return false;
+      const downOk = dispatchTouchAt(frame.contentWindow, pt.x * frame.clientWidth, pt.y * frame.clientHeight, "down", false);
+      const upOk = dispatchTouchAt(frame.contentWindow, pt.x * frame.clientWidth, pt.y * frame.clientHeight, "up", true);
+      return downOk && upOk;
+    }
+    const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;
+    if (!area || typeof area.getBoundingClientRect !== "function") return false;
+    const r = area.getBoundingClientRect();
+    const cx = r.left + pt.x * r.width;
+    const cy = r.top + pt.y * r.height;
+    const downOk = dispatchTouchAt(window, cx, cy, "down", false);
+    const upOk = dispatchTouchAt(window, cx, cy, "up", true);
+    return downOk && upOk;
+  }
+  function touchHeldCount() {
+    return heldTouch.size;
+  }
+  return { keyDown, keyUp, pulse, releaseAll, heldCount, touchDown, touchUp, touchPulse, touchHeldCount };
 }

@@ -1,7 +1,8 @@
 import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.7.2";
 import { DEFAULT_POSES } from "./defaults.js?v=1.4.0";
 import { ACTIVE_ADAPTER_ID, SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.4.0";
-import { itemsForLibrary, comboFor, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.4.0";
+import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.4.0";
+import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.4.0";
 import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.4.0";
 import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.4.0";
 import { createCameraOverlay, DETAIL_KEY, DETAIL_ON, DETAIL_OFF } from "./overlay.js?v=1.4.0";
@@ -23,7 +24,16 @@ const WEB_ALERT_CROSS = "Esta página no acepta eventos de teclado: pertenece a 
 const WEB_ALERT_EMPTY = "Escribe una URL válida que empiece por http:// o https://";
 const MODE_PRESS_LABEL = "Pulsar";
 const MODE_HOLD_LABEL = "Mantener";
-const ASSIGN_HINT = "Pulsa la combinación en tu teclado o toca las teclas.";
+const ASSIGN_HINT = "Pulsa la combinación en tu teclado o toca las teclas. Para un toque, colócalo tocando el área de juego.";
+const TOUCH_PICK_HINT = "Toca el área de juego para colocar el toque";
+const TOUCH_PICK_CANCEL = "Cancelar toque";
+const KIND_KEYS_LABEL = "Tecla";
+const KIND_TOUCH_LABEL = "Toque";
+const PLACE_TOUCH_LABEL = "Colocar toque";
+const SAVE_KEYS_LABEL = "Guardar tecla";
+const SAVE_TOUCH_LABEL = "Guardar toque";
+const TOUCH_NO_POINT = "Sin colocar";
+const REMOVE_LABEL = "Quitar";
 let stored = readLibrary();
 let library = mergeLibrary(DEFAULT_POSES, stored);
 const migrated = migrateLegacy();
@@ -136,18 +146,20 @@ const engine = createPoseEngine({
     }
   })(),
 });
+const gameStage = document.getElementById("game-stage");
 const dispatcher = createComboDispatcher({
   getFrame: () => webFrame,
+  getAreaEl: () => gameStage,
   onUnreachable: () => showWebAlert(WEB_ALERT_CROSS),
 });
 const activeTokens = new Set();
 const holdRef = new Map();
+const heldTouch = new Set();
 let selectedPoseId = null;
 let pendingFeatures = null;
 let pendingReplaceId = null;
 let assignToken = null;
-let assignDraftKeys = [];
-let assignDraftMode = TRIGGER.PRESS;
+let assignDraft = { kind: "keys", keys: [], mode: TRIGGER.PRESS, x: null, y: null };
 let running = false;
 let lastFrame = null;
 function poseById(id) {
@@ -203,17 +215,22 @@ function modeLabel(combo) {
   return combo.mode === TRIGGER.HOLD ? MODE_HOLD_LABEL : MODE_PRESS_LABEL;
 }
 function comboText(token) {
-  const combo = comboFor(mapping, token);
-  if (!combo) return "Sin asignar";
-  return comboLabel(combo.keys) + " · " + modeLabel(combo);
+  const action = actionFor(mapping, token);
+  if (!action) return "Sin asignar";
+  if (isTouchAction(action)) return "Toque " + Math.round(action.x * 100) + "% " + Math.round(action.y * 100) + "% · " + modeLabel(action);
+  return comboLabel(action.keys) + " · " + modeLabel(action);
+}
+function touchPreviewText() {
+  if (assignDraft.x === null || assignDraft.y === null) return TOUCH_NO_POINT;
+  return "Toque " + Math.round(assignDraft.x * 100) + "% " + Math.round(assignDraft.y * 100) + "%";
 }
 const comboCapture = createComboCapture({
   onChange: (keys) => {
-    assignDraftKeys = normalizeCombo(keys);
+    assignDraft.keys = normalizeCombo(keys);
     refreshAssignPanel();
   },
   onDone: (keys) => {
-    assignDraftKeys = normalizeCombo(keys);
+    assignDraft.keys = normalizeCombo(keys);
     refreshAssignPanel();
   },
   onCancel: () => {},
@@ -223,46 +240,61 @@ function refreshAssignPanel() {
   const row = mappingEl.querySelector('[data-token="' + assignToken + '"]');
   if (!row) return;
   const preview = row.querySelector(".assign-preview");
-  if (preview) preview.textContent = assignDraftKeys.length ? comboLabel(assignDraftKeys) : "Elige las teclas";
+  if (preview) preview.textContent = assignDraft.kind === "touch" ? touchPreviewText() : (assignDraft.keys.length ? comboLabel(assignDraft.keys) : "Elige las teclas");
   const grid = row.querySelector(".key-grid");
   if (grid) {
     grid.querySelectorAll(".key-chip").forEach((chip) => {
-      const on = assignDraftKeys.indexOf(chip.dataset.code) >= 0;
+      const on = assignDraft.keys.indexOf(chip.dataset.code) >= 0;
       chip.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
   const pressBtn = row.querySelector('[data-mode="press"]');
   const holdBtn = row.querySelector('[data-mode="hold"]');
-  if (pressBtn) pressBtn.setAttribute("aria-pressed", assignDraftMode === TRIGGER.PRESS ? "true" : "false");
-  if (holdBtn) holdBtn.setAttribute("aria-pressed", assignDraftMode === TRIGGER.HOLD ? "true" : "false");
+  if (pressBtn) pressBtn.setAttribute("aria-pressed", assignDraft.mode === TRIGGER.PRESS ? "true" : "false");
+  if (holdBtn) holdBtn.setAttribute("aria-pressed", assignDraft.mode === TRIGGER.HOLD ? "true" : "false");
+  const keysBtn = row.querySelector('[data-kind="keys"]');
+  const touchBtn = row.querySelector('[data-kind="touch"]');
+  if (keysBtn) keysBtn.setAttribute("aria-pressed", assignDraft.kind === "keys" ? "true" : "false");
+  if (touchBtn) touchBtn.setAttribute("aria-pressed", assignDraft.kind === "touch" ? "true" : "false");
 }
 function closeAssign() {
   comboCapture.stop();
+  closeTouchPick();
   assignToken = null;
-  assignDraftKeys = [];
+  assignDraft = { kind: "keys", keys: [], mode: TRIGGER.PRESS, x: null, y: null };
   renderMapping();
 }
 function openAssign(token, item) {
   comboCapture.stop();
+  closeTouchPick();
   if (assignToken === token) {
     closeAssign();
     return;
   }
   assignToken = token;
-  const combo = comboFor(mapping, token);
-  assignDraftKeys = combo ? combo.keys.slice() : [];
-  assignDraftMode = combo && combo.mode === TRIGGER.HOLD ? TRIGGER.HOLD : TRIGGER.PRESS;
+  const action = actionFor(mapping, token);
+  if (action && isTouchAction(action)) {
+    assignDraft = { kind: "touch", keys: [], mode: action.mode === TRIGGER.HOLD ? TRIGGER.HOLD : TRIGGER.PRESS, x: action.x, y: action.y };
+  } else {
+    assignDraft = { kind: "keys", keys: action ? action.keys.slice() : [], mode: action && action.mode === TRIGGER.HOLD ? TRIGGER.HOLD : TRIGGER.PRESS, x: null, y: null };
+  }
   renderMapping();
   comboCapture.start();
 }
 function saveAssign(token) {
-  const keys = normalizeCombo(assignDraftKeys);
-  if (!keys.length) return;
-  setCombo(mapping, token, { keys, mode: assignDraftMode });
+  if (assignDraft.kind === "touch") {
+    if (assignDraft.x === null || assignDraft.y === null) return;
+    setAction(mapping, token, { touch: true, x: assignDraft.x, y: assignDraft.y, mode: assignDraft.mode });
+  } else {
+    const keys = normalizeCombo(assignDraft.keys);
+    if (!keys.length) return;
+    setAction(mapping, token, { keys, mode: assignDraft.mode });
+  }
   persistMapping();
   comboCapture.stop();
   assignToken = null;
   renderMapping();
+  syncSheetTouchMarkers();
 }
 function renderMapping() {
   mappingEl.textContent = "";
@@ -291,15 +323,16 @@ function renderMapping() {
     assignBtn.setAttribute("aria-pressed", assignToken === token ? "true" : "false");
     assignBtn.addEventListener("click", () => openAssign(token, item));
     btns.appendChild(assignBtn);
-    if (comboFor(mapping, token)) {
+    if (actionFor(mapping, token)) {
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
-      removeBtn.textContent = "Quitar tecla";
+      removeBtn.textContent = REMOVE_LABEL;
       removeBtn.addEventListener("click", () => {
-        removeCombo(mapping, token);
+        removeAction(mapping, token);
         persistMapping();
-        if (assignToken === token) comboCapture.stop(), assignToken = null;
+        if (assignToken === token) { comboCapture.stop(); closeTouchPick(); assignToken = null; }
         renderMapping();
+        syncSheetTouchMarkers();
       });
       btns.appendChild(removeBtn);
     }
@@ -311,50 +344,78 @@ function renderMapping() {
       hint.className = "hint";
       hint.textContent = ASSIGN_HINT;
       panel.appendChild(hint);
+      const kindRow = document.createElement("div");
+      kindRow.className = "mode-row";
+      const keysBtn = document.createElement("button");
+      keysBtn.type = "button";
+      keysBtn.textContent = KIND_KEYS_LABEL;
+      keysBtn.dataset.kind = "keys";
+      keysBtn.setAttribute("aria-pressed", assignDraft.kind === "keys" ? "true" : "false");
+      keysBtn.addEventListener("click", () => { assignDraft.kind = "keys"; renderMapping(); });
+      const touchBtn = document.createElement("button");
+      touchBtn.type = "button";
+      touchBtn.textContent = KIND_TOUCH_LABEL;
+      touchBtn.dataset.kind = "touch";
+      touchBtn.setAttribute("aria-pressed", assignDraft.kind === "touch" ? "true" : "false");
+      touchBtn.addEventListener("click", () => { assignDraft.kind = "touch"; comboCapture.stop(); renderMapping(); });
+      kindRow.appendChild(keysBtn);
+      kindRow.appendChild(touchBtn);
+      panel.appendChild(kindRow);
       const modeRow = document.createElement("div");
       modeRow.className = "mode-row";
       const pressBtn = document.createElement("button");
       pressBtn.type = "button";
       pressBtn.textContent = MODE_PRESS_LABEL;
       pressBtn.dataset.mode = TRIGGER.PRESS;
-      pressBtn.setAttribute("aria-pressed", assignDraftMode === TRIGGER.PRESS ? "true" : "false");
-      pressBtn.addEventListener("click", () => { assignDraftMode = TRIGGER.PRESS; refreshAssignPanel(); });
+      pressBtn.setAttribute("aria-pressed", assignDraft.mode === TRIGGER.PRESS ? "true" : "false");
+      pressBtn.addEventListener("click", () => { assignDraft.mode = TRIGGER.PRESS; refreshAssignPanel(); });
       const holdBtn = document.createElement("button");
       holdBtn.type = "button";
       holdBtn.textContent = MODE_HOLD_LABEL;
       holdBtn.dataset.mode = TRIGGER.HOLD;
-      holdBtn.setAttribute("aria-pressed", assignDraftMode === TRIGGER.HOLD ? "true" : "false");
-      holdBtn.addEventListener("click", () => { assignDraftMode = TRIGGER.HOLD; refreshAssignPanel(); });
+      holdBtn.setAttribute("aria-pressed", assignDraft.mode === TRIGGER.HOLD ? "true" : "false");
+      holdBtn.addEventListener("click", () => { assignDraft.mode = TRIGGER.HOLD; refreshAssignPanel(); });
       modeRow.appendChild(pressBtn);
       modeRow.appendChild(holdBtn);
       panel.appendChild(modeRow);
-      const grid = document.createElement("div");
-      grid.className = "key-grid";
-      KEY_PRESETS.forEach((preset) => {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "key-chip";
-        chip.textContent = preset.label;
-        chip.dataset.code = preset.code;
-        chip.setAttribute("aria-pressed", assignDraftKeys.indexOf(preset.code) >= 0 ? "true" : "false");
-        chip.addEventListener("click", () => {
-          const i = assignDraftKeys.indexOf(preset.code);
-          if (i >= 0) assignDraftKeys.splice(i, 1);
-          else assignDraftKeys = normalizeCombo(assignDraftKeys.concat([preset.code]));
-          refreshAssignPanel();
+      if (assignDraft.kind === "touch") {
+        const touchRow = document.createElement("div");
+        touchRow.className = "row";
+        const placeBtn = document.createElement("button");
+        placeBtn.type = "button";
+        placeBtn.textContent = PLACE_TOUCH_LABEL;
+        placeBtn.addEventListener("click", () => openTouchPick());
+        touchRow.appendChild(placeBtn);
+        panel.appendChild(touchRow);
+      } else {
+        const grid = document.createElement("div");
+        grid.className = "key-grid";
+        KEY_PRESETS.forEach((preset) => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "key-chip";
+          chip.textContent = preset.label;
+          chip.dataset.code = preset.code;
+          chip.setAttribute("aria-pressed", assignDraft.keys.indexOf(preset.code) >= 0 ? "true" : "false");
+          chip.addEventListener("click", () => {
+            const i = assignDraft.keys.indexOf(preset.code);
+            if (i >= 0) assignDraft.keys.splice(i, 1);
+            else assignDraft.keys = normalizeCombo(assignDraft.keys.concat([preset.code]));
+            refreshAssignPanel();
+          });
+          grid.appendChild(chip);
         });
-        grid.appendChild(chip);
-      });
-      panel.appendChild(grid);
+        panel.appendChild(grid);
+      }
       const preview = document.createElement("p");
       preview.className = "assign-preview";
-      preview.textContent = assignDraftKeys.length ? comboLabel(assignDraftKeys) : "Elige las teclas";
+      preview.textContent = assignDraft.kind === "touch" ? touchPreviewText() : (assignDraft.keys.length ? comboLabel(assignDraft.keys) : "Elige las teclas");
       panel.appendChild(preview);
       const actionRow = document.createElement("div");
       actionRow.className = "row";
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
-      saveBtn.textContent = "Guardar tecla";
+      saveBtn.textContent = assignDraft.kind === "touch" ? SAVE_TOUCH_LABEL : SAVE_KEYS_LABEL;
       saveBtn.addEventListener("click", () => saveAssign(token));
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";
@@ -367,6 +428,38 @@ function renderMapping() {
     }
     mappingEl.appendChild(wrap);
   });
+  syncSheetTouchMarkers();
+}
+function openTouchPick() {
+  closeTouchPick();
+  const overlay = document.createElement("div");
+  overlay.className = "touch-pick";
+  overlay.setAttribute("role", "button");
+  overlay.setAttribute("aria-label", TOUCH_PICK_HINT);
+  const hint = document.createElement("p");
+  hint.className = "touch-pick-hint";
+  hint.textContent = TOUCH_PICK_HINT;
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = TOUCH_PICK_CANCEL;
+  cancel.addEventListener("click", (e) => { e.stopPropagation(); closeTouchPick(); });
+  overlay.appendChild(hint);
+  overlay.appendChild(cancel);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === cancel) return;
+    const rect = gameStage.getBoundingClientRect();
+    const point = pointInRect(rect, e.clientX, e.clientY);
+    if (!point) return;
+    assignDraft.x = point.x;
+    assignDraft.y = point.y;
+    closeTouchPick();
+    refreshAssignPanel();
+  });
+  gameStage.appendChild(overlay);
+}
+function closeTouchPick() {
+  const existing = document.querySelector(".touch-pick");
+  if (existing) existing.remove();
 }
 function applySpeed() {
   localStorage.setItem(SPEED_KEY, JSON.stringify(speed));
@@ -717,6 +810,35 @@ function syncHolds() {
     holdRef.delete(code);
   });
 }
+function syncTouchHolds() {
+  const desired = new Map();
+  activeTokens.forEach((token) => {
+    const action = actionFor(mapping, token);
+    if (action && isTouchAction(action) && action.mode === TRIGGER.HOLD) desired.set(token, action);
+  });
+  Array.from(desired.keys()).forEach((token) => {
+    if (heldTouch.has(token)) return;
+    const action = desired.get(token);
+    dispatcher.touchDown(adapter, action);
+    heldTouch.add(token);
+    sheet.setTouchHeld(token, true);
+  });
+  Array.from(heldTouch).forEach((token) => {
+    if (desired.has(token)) return;
+    heldTouch.delete(token);
+    const action = actionFor(mapping, token);
+    if (action && isTouchAction(action)) dispatcher.touchUp(adapter, action);
+    sheet.setTouchHeld(token, false);
+  });
+}
+function syncSheetTouchMarkers() {
+  const list = [];
+  Object.keys(mapping || {}).forEach((token) => {
+    const action = actionFor(mapping, token);
+    if (action && isTouchAction(action)) list.push({ token, x: action.x, y: action.y });
+  });
+  sheet.setTouchMarkers(list);
+}
 function triggerable() {
   return !engine.calibrating() && !engine.capturing();
 }
@@ -725,14 +847,19 @@ engine.on("pose", (p) => {
   if (p.type === "enter") activeTokens.add(token);
   else activeTokens.delete(token);
   syncHolds();
+  syncTouchHolds();
   if (p.type !== "enter" || !triggerable()) return;
-  const combo = comboFor(mapping, token);
-  if (combo && combo.mode !== TRIGGER.HOLD) dispatcher.pulse(adapter, combo);
+  const action = actionFor(mapping, token);
+  if (!action || action.mode === TRIGGER.HOLD) return;
+  if (isTouchAction(action)) dispatcher.touchPulse(adapter, action);
+  else dispatcher.pulse(adapter, action);
 });
 engine.on("rep", (r) => {
   if (!triggerable()) return;
-  const combo = comboFor(mapping, "movement:" + r.movement);
-  if (combo) dispatcher.pulse(adapter, combo);
+  const action = actionFor(mapping, "movement:" + r.movement);
+  if (!action) return;
+  if (isTouchAction(action)) dispatcher.touchPulse(adapter, action);
+  else dispatcher.pulse(adapter, action);
 });
 const sheet = createSheet({
   wrap: sheetWrap,
@@ -995,10 +1122,11 @@ function renderCustomPoses() {
       writeLibrary(stored);
       library = mergeLibrary(DEFAULT_POSES, stored);
       if (selectedPoseId === pose.id) selectedPoseId = null;
-      removeCombo(mapping, TOKEN_POSE + pose.id);
+      removeAction(mapping, TOKEN_POSE + pose.id);
       persistMapping();
       syncLibraryToEngine();
       renderMapping();
+      syncSheetTouchMarkers();
       renderCustomPoses();
       statusEl.textContent = "Pose borrada";
     });
@@ -1101,6 +1229,7 @@ if (isWebAdapter(adapter)) {
   }
 }
 renderMapping();
+syncSheetTouchMarkers();
 renderCustomPoses();
 renderDetail();
 applySpeed();

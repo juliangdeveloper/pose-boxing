@@ -13,6 +13,7 @@ const ASSETS = [
   "./js/keys.js",
   "./js/overlay.js",
   "./js/sheet.js",
+  "./js/touch.js",
   "./js/defaults.js",
   "./js/game.js",
   "./vendor/three.min.js",
