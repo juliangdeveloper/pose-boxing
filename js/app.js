@@ -1,10 +1,10 @@
-import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.6.0";
-import { DEFAULT_POSES } from "./defaults.js?v=1.2.0";
-import { ACTIVE_ADAPTER_ID, WEB_URL_KEY, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, adapterIdForUrl, makeWebAdapter, isIframeReachable, TRIGGER } from "./adapters.js?v=1.2.0";
-import { itemsForLibrary, loadMapping, saveMapping, comboFor, setCombo, removeCombo, TOKEN_POSE } from "./mapping.js?v=1.2.0";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.2.0";
-import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.2.0";
-import { createCameraOverlay } from "./overlay.js?v=1.2.0";
+import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.6.1";
+import { DEFAULT_POSES } from "./defaults.js?v=1.3.0";
+import { ACTIVE_ADAPTER_ID, WEB_URL_KEY, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, adapterIdForUrl, makeWebAdapter, isIframeReachable, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.3.0";
+import { itemsForLibrary, loadMapping, saveMapping, comboFor, setCombo, removeCombo, TOKEN_POSE } from "./mapping.js?v=1.3.0";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.3.0";
+import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.3.0";
+import { createCameraOverlay } from "./overlay.js?v=1.3.0";
 const SPEED_KEY = "pose-boxing.speed";
 const COLLAPSE_KEY = "pose-boxing.collapsed";
 const CALIBRATION_KEY = "pose-engine.calibration";
@@ -373,6 +373,22 @@ function setAdapter(next) {
   updateWebChrome();
   renderMapping();
 }
+function isNative() {
+  return isNativeBridge();
+}
+function nativeRect() {
+  return nativeRectOf(webWrap);
+}
+function postNativeOpen(url) {
+  return nativePost(undefined, { type: "open", url, rect: nativeRect() });
+}
+function postNativeRect() {
+  if (!isNative()) return false;
+  return nativePost(undefined, { type: "rect", rect: nativeRect() });
+}
+function postNativeClose() {
+  return nativePost(undefined, { type: "close" });
+}
 function openWeb(rawUrl) {
   const normalized = normalizeUrl(rawUrl);
   if (!normalized) {
@@ -385,13 +401,33 @@ function openWeb(rawUrl) {
   webUrlInput.value = webUrl;
   const next = makeWebAdapter(webUrl);
   setAdapter(next);
-  webFrame.src = webUrl;
+  if (isNative()) {
+    postNativeOpen(webUrl);
+    showWebAlert("");
+  } else {
+    webFrame.src = webUrl;
+  }
   return true;
 }
 function closeWeb() {
-  webFrame.removeAttribute("src");
-  webFrame.src = "about:blank";
+  if (isNative() && isWebAdapter(adapter)) postNativeClose();
+  if (!isNative()) {
+    webFrame.removeAttribute("src");
+    webFrame.src = "about:blank";
+  }
   setAdapter(getAdapter(ACTIVE_ADAPTER_ID));
+}
+window.addEventListener("resize", () => {
+  if (isNative() && isWebAdapter(adapter)) postNativeRect();
+});
+window.addEventListener("orientationchange", () => {
+  if (isNative() && isWebAdapter(adapter)) postNativeRect();
+});
+if (typeof ResizeObserver !== "undefined") {
+  const nativeObserver = new ResizeObserver(() => {
+    if (isNative() && isWebAdapter(adapter)) postNativeRect();
+  });
+  nativeObserver.observe(webWrap);
 }
 tabBoxing.addEventListener("click", () => { if (isWebAdapter(adapter)) closeWeb(); });
 tabWeb.addEventListener("click", () => {
@@ -405,6 +441,7 @@ webUrlInput.addEventListener("keydown", (e) => {
 });
 webCloseBtn.addEventListener("click", () => closeWeb());
 webFrame.addEventListener("load", () => {
+  if (isNative()) return;
   if (!isWebAdapter(adapter)) return;
   if (!isIframeReachable(webFrame)) showWebAlert(WEB_ALERT_CROSS);
   else showWebAlert("");

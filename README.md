@@ -2,7 +2,7 @@
 
 Boxing Fury controlado con poses del cuerpo mediante [pose-engine](https://juliangdeveloper.github.io/pose-engine/). App web (HTML, JS, Three.js) en horizontal: controles a la izquierda, captura en vivo del esqueleto debajo, juego a la derecha.
 
-Versión v1.2.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
+Versión v1.3.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
 
 ## Ejecutar
 
@@ -24,10 +24,10 @@ Por defecto en Boxing Fury: Golpe con W (Pulsar), Bloqueo con Espacio (Mantener)
 
 ## Página web
 
-En la sección Juego elige Página web, pega la URL que quieras y pulsa Abrir. La página se abre en un iframe a pantalla completa junto a la cámara y las poses inyectan eventos `keydown`/`keyup` en el iframe. El mapeo se guarda por URL/origen. Si la página pertenece a otro sitio y no acepta eventos, la app muestra un aviso corto. No existe lista de juegos: solo la URL que pegues tú.
+En la sección Juego elige Página web, pega la URL que quieras y pulsa Abrir. La página se abre en un iframe a pantalla completa junto a la cámara y las poses inyectan eventos `keydown`/`keyup` en el iframe. El mapeo se guarda por URL/origen. Si la página pertenece a otro sitio y no acepta eventos, la app muestra un aviso corto. En la app iOS el modo URL funciona con cualquier página; en el navegador solo con páginas del mismo sitio. No existe lista de juegos: solo la URL que pegues tú.
 
 ## Créditos
 
 1. Boxing Fury © RhysBox Game Studios, [MIT](https://github.com/RhysBoxGameStudios/boxing-fury) — juego base.
-2. pose-engine © Julián Pineda, [MIT](https://github.com/juliangdeveloper/pose-engine) — motor de poses, vendorizado en `vendor/pose-engine` (versión 0.6.0, commit 9ef88d4).
+2. pose-engine © Julián Pineda, [MIT](https://github.com/juliangdeveloper/pose-engine) — motor de poses, vendorizado en `vendor/pose-engine` (versión 0.6.1, commit 888d721).
 3. three.js r128, [MIT](https://threejs.org) — vendorizado en `vendor/three.min.js`.

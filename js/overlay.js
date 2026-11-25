@@ -1,4 +1,4 @@
-import { CONNECTIONS, LANDMARK, PREVIEW_JOINTS } from "../vendor/pose-engine/index.js?v=0.6.0";
+import { CONNECTIONS, LANDMARK, PREVIEW_JOINTS } from "../vendor/pose-engine/index.js?v=0.6.1";
 
 export const JOINT_RADIUS_PX = 4;
 export const BONE_WIDTH_PX = 4;

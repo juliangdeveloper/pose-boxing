@@ -1,5 +1,5 @@
-import { TRIGGER, cloneCombo, defaultCombosFor } from "./adapters.js?v=1.2.0";
-import { normalizeCombo } from "./keys.js?v=1.2.0";
+import { TRIGGER, cloneCombo, defaultCombosFor } from "./adapters.js?v=1.3.0";
+import { normalizeCombo } from "./keys.js?v=1.3.0";
 export const MAPPING_KEY_PREFIX = "pose-boxing.mapping.";
 export const LEGACY_MAPPING_KEY = "pose-boxing.mapping";
 export const TOKEN_POSE = "pose:";

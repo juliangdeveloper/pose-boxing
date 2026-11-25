@@ -1,4 +1,4 @@
-import { FEATURES_VERSION } from "../vendor/pose-engine/index.js?v=0.6.0";
+import { FEATURES_VERSION } from "../vendor/pose-engine/index.js?v=0.6.1";
 export const LIBRARY_KEY = "pose-engine.library";
 export const POSE_PREFIX = "p-";
 export const ID_RADIX = 36;

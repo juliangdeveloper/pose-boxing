@@ -1,6 +1,37 @@
-import { keyForCode, normalizeCombo } from "./keys.js?v=1.2.0";
+import { keyForCode, normalizeCombo } from "./keys.js?v=1.3.0";
 export const TARGET = Object.freeze({ DOCUMENT: "document", IFRAME: "iframe" });
 export const TRIGGER = Object.freeze({ PRESS: "press", HOLD: "hold" });
+export const NATIVE_HANDLER = "poseBoxing";
+export function nativeHandler(win) {
+  const w = typeof win !== "undefined" ? win : (typeof window !== "undefined" ? window : null);
+  return w && w.webkit && w.webkit.messageHandlers ? w.webkit.messageHandlers[NATIVE_HANDLER] : null;
+}
+export function isNativeBridge(win) {
+  return !!nativeHandler(win);
+}
+export function nativeRectOf(el) {
+  if (!el || typeof el.getBoundingClientRect !== "function") return null;
+  const r = el.getBoundingClientRect();
+  const n = (v) => Math.round(v * 10) / 10;
+  return { x: n(r.left), y: n(r.top), width: n(r.width), height: n(r.height) };
+}
+export function nativePost(win, message) {
+  const handler = nativeHandler(win);
+  if (!handler) return false;
+  try {
+    handler.postMessage(message);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+export function keyCodeForCode(code) {
+  const extra = { Space: 32, Enter: 13, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, ShiftLeft: 16, ShiftRight: 16, ControlLeft: 17, ControlRight: 17, AltLeft: 18, AltRight: 18, MetaLeft: 91, MetaRight: 92, Tab: 9, Escape: 27, Backspace: 8, Delete: 46, CapsLock: 20, Comma: 188, Period: 190, Slash: 191, Minus: 189, Equal: 187, BracketLeft: 219, BracketRight: 221, Quote: 222, Backquote: 192, Semicolon: 186 };
+  if (extra[code]) return extra[code];
+  if (typeof code === "string" && /^Key[A-Z]$/.test(code)) return code.charCodeAt(3);
+  if (typeof code === "string" && /^Digit[0-9]$/.test(code)) return code.charCodeAt(5);
+  return 0;
+}
 export const PULSE_MS = 90;
 export const ACTIVE_ADAPTER_ID = "boxing-fury";
 export const WEB_ADAPTER_PREFIX = "web:";
@@ -127,13 +158,38 @@ export function dispatchKeyEvent(target, type, code) {
   target.dispatchEvent(new KeyboardEvent(type, { code, key: keyForCode(code), bubbles: true, cancelable: true }));
   return true;
 }
+function modifiersOf(keys) {
+  const has = (re) => keys.some((c) => re.test(c));
+  return { shiftKey: has(/^Shift/), ctrlKey: has(/^Control/), altKey: has(/^Alt/), metaKey: has(/^Meta/) };
+}
 export function createComboDispatcher(options) {
   const opts = Object.assign({ getFrame: null, onUnreachable: null }, options || {});
   const held = new Set();
+  function native() {
+    return isNativeBridge();
+  }
+  function heldCodes(adapter) {
+    const prefix = adapter.id + ":";
+    return Array.from(held).filter((key) => key.indexOf(prefix) === 0).map((key) => key.slice(prefix.length));
+  }
+  function nativeDown(adapter, clean, code) {
+    const key = adapter.id + ":" + code;
+    if (held.has(key)) return false;
+    held.add(key);
+    const mods = modifiersOf(heldCodes(adapter));
+    return nativePost(undefined, { type: "key", phase: "down", key: keyForCode(code), code, keyCode: keyCodeForCode(code), shiftKey: mods.shiftKey, ctrlKey: mods.ctrlKey, altKey: mods.altKey, metaKey: mods.metaKey });
+  }
+  function nativeUp(adapter, clean, code) {
+    const key = adapter.id + ":" + code;
+    if (!held.delete(key)) return false;
+    const mods = modifiersOf(heldCodes(adapter).concat([code]));
+    return nativePost(undefined, { type: "key", phase: "up", key: keyForCode(code), code, keyCode: keyCodeForCode(code), shiftKey: mods.shiftKey, ctrlKey: mods.ctrlKey, altKey: mods.altKey, metaKey: mods.metaKey });
+  }
   function targetFor(adapter) {
     return resolveComboTarget(adapter, opts.getFrame);
   }
   function reachable(adapter) {
+    if (isWebAdapter(adapter) && native()) return true;
     if (!isWebAdapter(adapter)) return true;
     const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
     if (!frame) return false;
@@ -146,6 +202,11 @@ export function createComboDispatcher(options) {
   function keyDown(adapter, combo) {
     const clean = cloneCombo(combo);
     if (!clean) return;
+    if (isWebAdapter(adapter) && native()) {
+      let changed = false;
+      clean.keys.forEach((code) => { if (nativeDown(adapter, clean, code)) changed = true; });
+      return changed;
+    }
     if (!reachable(adapter)) return;
     const target = targetFor(adapter);
     if (!target) return;
@@ -162,6 +223,11 @@ export function createComboDispatcher(options) {
   function keyUp(adapter, combo) {
     const clean = cloneCombo(combo);
     if (!clean) return;
+    if (isWebAdapter(adapter) && native()) {
+      let changed = false;
+      clean.keys.forEach((code) => { if (nativeUp(adapter, clean, code)) changed = true; });
+      return changed;
+    }
     const target = targetFor(adapter);
     let changed = false;
     clean.keys.forEach((code) => {
@@ -175,6 +241,14 @@ export function createComboDispatcher(options) {
   function pulse(adapter, combo) {
     const clean = cloneCombo(combo);
     if (!clean) return;
+    if (isWebAdapter(adapter) && native()) {
+      clean.keys.forEach((code) => nativeDown(adapter, clean, code));
+      const codes = clean.keys.slice();
+      window.setTimeout(() => {
+        codes.forEach((code) => { if (held.has(adapter.id + ":" + code)) nativeUp(adapter, clean, code); });
+      }, PULSE_MS);
+      return;
+    }
     if (!reachable(adapter)) return;
     const target = targetFor(adapter);
     if (!target) return;
@@ -188,6 +262,12 @@ export function createComboDispatcher(options) {
   }
   function releaseAll(adapter) {
     if (!adapter) return;
+    if (isWebAdapter(adapter) && native()) {
+      const prefix = adapter.id + ":";
+      const codes = Array.from(held).filter((key) => key.indexOf(prefix) === 0).map((key) => key.slice(prefix.length));
+      codes.forEach((code) => nativeUp(adapter, { keys: codes }, code));
+      return;
+    }
     const prefix = adapter.id + ":";
     const codes = Array.from(held).filter((key) => key.indexOf(prefix) === 0).map((key) => key.slice(prefix.length));
     codes.forEach((code) => {

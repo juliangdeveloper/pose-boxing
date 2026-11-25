@@ -1,6 +1,6 @@
 const PREFIX = "pose-boxing-";
-const CACHE = PREFIX + "v1.2.0";
-const RUNTIME = PREFIX + "runtime-v1.2.0";
+const CACHE = PREFIX + "v1.3.0";
+const RUNTIME = PREFIX + "runtime-v1.3.0";
 const RUNTIME_HOSTS = ["cdn.jsdelivr.net", "storage.googleapis.com"];
 const ASSETS = [
   "./",
