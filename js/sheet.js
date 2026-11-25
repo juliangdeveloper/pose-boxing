@@ -1,5 +1,5 @@
-import { codeLabel, comboLabel } from "./keys.js?v=1.5.0-u";
-import { isModifierCode } from "./adapters.js?v=1.5.0-u";
+import { codeLabel, comboLabel } from "./keys.js?v=1.5.1";
+import { isModifierCode } from "./adapters.js?v=1.5.1";
 export function createSheet(options) {
   const o = Object.assign({ wrap: null, textEl: null, heldEl: null, clearBtn: null, isActive: null }, options || {});
   const marks = new Map();

@@ -10,7 +10,10 @@ body {
 }
 
 #app {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--left-pct, 34%) 8px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 8px max(calc(var(--cap-pct, 30%) + 12px), 152px);
+  grid-template-areas: "top dh focus" "dv dh focus" "bottom dh focus";
   height: 100dvh;
   padding-top: var(--safe-top, 0px);
   padding-right: var(--safe-right, 0px);
@@ -18,23 +21,49 @@ body {
   padding-left: var(--safe-left, 0px);
 }
 
-#left { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 0 0 var(--left-pct, 34%); }
-.divider { flex: 0 0 auto; background: #1c202c; touch-action: none; cursor: col-resize; }
-.divider-h { width: 8px; }
-.divider-v { height: 8px; cursor: row-resize; }
+#left { display: contents; }
+.divider { background: #1c202c; touch-action: none; cursor: col-resize; min-width: 0; min-height: 0; }
+#divider-h { grid-area: dh; }
+#divider-v { grid-area: dv; cursor: row-resize; }
+#app [data-slot="top"] { grid-area: top; margin: 6px; }
+#app [data-slot="bottom"] { grid-area: bottom; margin: 6px; }
+#app [data-slot="focus"] { grid-area: focus; margin: 6px 6px 6px 0; }
+.focus-btn {
+  position: relative;
+  z-index: 7;
+  align-self: start;
+  justify-self: start;
+  width: 26px;
+  height: 26px;
+  margin: 11px 0 0 11px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(11, 13, 20, 0.86);
+  border: 1px solid #2a3040;
+  color: #e8ecf4;
+  cursor: pointer;
+}
+.focus-btn svg { width: 15px; height: 15px; display: block; }
+#focus-top { grid-area: top; }
+#focus-bottom { grid-area: bottom; }
+#controls:not([data-slot="focus"]) h1 { padding-left: 28px; }
+#game:not([data-slot="focus"]) #dest-bar { padding-left: 38px; }
 .divider:active, .divider:focus-visible { background: #3ddc97; }
 
 .panel {
   background: #0b0d14;
   border: 1px solid #1c202c;
   border-radius: 10px;
-  margin: 6px;
   padding: 10px;
+  min-width: 0;
   min-height: 0;
 }
 
-#controls { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
-#capture { flex: 0 0 var(--cap-pct, 30%); display: flex; flex-direction: column; min-height: 0; }
+#controls { overflow-y: auto; min-height: 0; }
+#capture { display: flex; flex-direction: column; min-height: 0; }
 
 [hidden] { display: none !important; }
 
@@ -256,13 +285,11 @@ button:active { transform: scale(0.97); }
 }
 
 #game {
-  flex: 1 1 auto;
   position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: #0a0a1a;
-  margin: 6px 6px 6px 0;
   border: 1px solid #1c202c;
   border-radius: 10px;
   min-width: 0;
@@ -367,11 +394,16 @@ button:active { transform: scale(0.97); }
 
 
 @media (max-width: 639px) {
-  #app { flex-direction: column; }
-  #left { flex: 0 0 46%; flex-direction: row; }
-  #divider-h { width: 100%; height: 8px; cursor: row-resize; }
-  #divider-v { width: 8px; height: auto; cursor: col-resize; }
-  #controls { flex: 1 1 55%; margin: 0 0 6px 6px; min-height: 0; }
-  #capture { flex: 1 1 45%; margin: 0 6px 6px 0; min-height: 0; }
-  #game { margin: 6px; }
+  #app {
+    grid-template-columns: minmax(0, 1fr) 8px calc(var(--cap-n, 45%) - 3px);
+    grid-template-rows: var(--left-n, 46%) 8px minmax(0, 1fr);
+    grid-template-areas: "top dv bottom" "dh dh dh" "focus focus focus";
+  }
+  #divider-h { cursor: row-resize; }
+  #divider-v { cursor: col-resize; }
+  #app [data-slot="top"] { margin: 0 0 6px 6px; }
+  #app [data-slot="bottom"] { margin: 0 6px 6px 0; }
+  #app [data-slot="focus"] { margin: 6px; }
+  #focus-top { margin: 5px 0 0 11px; }
+  #focus-bottom { margin: 5px 0 0 5px; }
 }

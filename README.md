@@ -1,8 +1,8 @@
 # BodyPad
 
-BodyPad: convierte tus poses y movimientos en teclas y toques para controlar cualquier juego o web, con [pose-engine](https://juliangdeveloper.github.io/pose-engine/). App web (HTML, JS) en horizontal: controles a la izquierda, cámara y visor debajo, destino a la derecha.
+BodyPad: convierte tus poses y movimientos en teclas y toques para controlar cualquier juego o web, con [pose-engine](https://juliangdeveloper.github.io/pose-engine/). App web (HTML, JS) en horizontal: por defecto controles a la izquierda, cámara y visor debajo, y el destino a la derecha en el panel enfocado.
 
-Versión v1.5.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
+Versión v1.5.1. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
 
 <img src="assets/screenshot.png" alt="pantalla de BodyPad" width="640">
 
@@ -24,7 +24,7 @@ En la sección Ajustes agrega URLs con nombre opcional y URL, y elimínalas con 
 
 ## Paneles
 
-En la barra de destino eliges qué panel es el grande: Destino o Cámara. El grande ocupa más pantalla para calibrar o jugar. Los divisores entre paneles se arrastran con puntero o tacto y el tamaño se guarda en el dispositivo.
+El panel grande de la derecha es el panel enfocado; por defecto muestra el destino. Cada panel de la izquierda tiene en su esquina superior izquierda un botón de pantalla completa (Enfocar panel): al tocarlo ese panel pasa al panel enfocado y el que estaba enfocado ocupa su lugar. Así puedes enfocar los controles, la cámara o el destino sin recargar la página ni apagar la cámara. Los divisores entre paneles siguen al puntero o al dedo, y la distribución y los tamaños se guardan en el dispositivo.
 
 ## Perfiles de mapeo
 

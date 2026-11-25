@@ -1,8 +1,8 @@
 {
   "name": "BodyPad",
   "short_name": "BodyPad",
-  "version": "1.5.0",
-  "start_url": "./?v=1.5.0-u",
+  "version": "1.5.1",
+  "start_url": "./?v=1.5.1",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
@@ -10,13 +10,13 @@
   "theme_color": "#05060a",
   "icons": [
     {
-      "src": "assets/icon-512.png?v=1.5.0-u",
+      "src": "assets/icon-512.png?v=1.5.1",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/icon-180.png?v=1.5.0-u",
+      "src": "assets/icon-180.png?v=1.5.1",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"

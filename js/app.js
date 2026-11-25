@@ -3,13 +3,13 @@ import { createPoseOverlay } from "../vendor/pose-engine/overlay-ui.js?v=0.8.1";
 import { mountCapture, mountPoseEditor } from "../vendor/pose-engine/capture-ui.js?v=0.8.1";
 import { mountLibrary } from "../vendor/pose-engine/library-ui.js?v=0.8.1";
 import { mountReset } from "../vendor/pose-engine/reset-ui.js?v=0.8.1";
-import { DEFAULT_POSES } from "./defaults.js?v=1.5.0-u";
-import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.5.0-u";
-import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.5.0-u";
-import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.5.0-u";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.5.0-u";
-import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.5.0-u";
-import { createSheet } from "./sheet.js?v=1.5.0-u";
+import { DEFAULT_POSES } from "./defaults.js?v=1.5.1";
+import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.5.1";
+import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.5.1";
+import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.5.1";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.5.1";
+import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.5.1";
+import { createSheet } from "./sheet.js?v=1.5.1";
 const DETAIL_KEY = "pose-boxing.detail";
 const DETAIL_ON = "1";
 const DETAIL_OFF = "0";
@@ -21,7 +21,12 @@ const LAYOUT_MIN = 18;
 const LAYOUT_MAX = 78;
 const LAYOUT_LEFT_DEFAULT = 34;
 const LAYOUT_CAP_DEFAULT = 30;
-const LAYOUT_BIG = 68;
+const LAYOUT_LEFT_NARROW_DEFAULT = 46;
+const LAYOUT_CAP_NARROW_DEFAULT = 45;
+const LAYOUT_PANELS = ["controls", "capture", "game"];
+const LAYOUT_SLOTS = ["top", "bottom", "focus"];
+const LAYOUT_SLOTS_DEFAULT = { top: "controls", bottom: "capture", focus: "game" };
+const NARROW_QUERY = "(max-width: 639px)";
 const SPEED_MIN = 0.5;
 const SPEED_MAX = 1;
 const SPEED_DEFAULT = 1;
@@ -1228,16 +1233,40 @@ window.PoseBoxing = {
   clearSheet: () => sheet.clear(),
 };
 versionEl.textContent = GAME_VERSION;
-let layout = (() => {
-  try {
-    const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY));
-    const big = raw && raw.big === "camera" ? "camera" : "destination";
-    const clamp = (v, d) => typeof v === "number" && isFinite(v) ? Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, v)) : d;
-    return { big, left: clamp(raw && raw.left, big === "camera" ? LAYOUT_BIG : LAYOUT_LEFT_DEFAULT), capture: clamp(raw && raw.capture, big === "camera" ? LAYOUT_BIG : LAYOUT_CAP_DEFAULT) };
-  } catch (e) {
-    return { big: "destination", left: LAYOUT_LEFT_DEFAULT, capture: LAYOUT_CAP_DEFAULT };
+function clampLayout(v, d) {
+  return typeof v === "number" && isFinite(v) ? Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, v)) : d;
+}
+function validSlots(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const slots = {};
+  const used = new Set();
+  for (const slot of LAYOUT_SLOTS) {
+    const id = raw[slot];
+    if (LAYOUT_PANELS.indexOf(id) === -1 || used.has(id)) return null;
+    used.add(id);
+    slots[slot] = id;
   }
-})();
+  return slots;
+}
+function readLayout() {
+  const fallback = { slots: { ...LAYOUT_SLOTS_DEFAULT }, left: LAYOUT_LEFT_DEFAULT, capture: LAYOUT_CAP_DEFAULT, leftNarrow: LAYOUT_LEFT_NARROW_DEFAULT, captureNarrow: LAYOUT_CAP_NARROW_DEFAULT };
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch (e) { raw = null; }
+  if (!raw || typeof raw !== "object") return fallback;
+  let slots = validSlots(raw.slots);
+  let left = clampLayout(raw.left, LAYOUT_LEFT_DEFAULT);
+  const capture = clampLayout(raw.capture, LAYOUT_CAP_DEFAULT);
+  if (!slots) {
+    if (raw.big === "camera") {
+      slots = { top: "controls", bottom: "game", focus: "capture" };
+      left = clampLayout(PERCENT - left, LAYOUT_LEFT_DEFAULT);
+    } else {
+      slots = { ...LAYOUT_SLOTS_DEFAULT };
+    }
+  }
+  return { slots, left, capture, leftNarrow: clampLayout(raw.leftNarrow, LAYOUT_LEFT_NARROW_DEFAULT), captureNarrow: clampLayout(raw.captureNarrow, LAYOUT_CAP_NARROW_DEFAULT) };
+}
+let layout = readLayout();
 function saveLayout() {
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
 }
@@ -1245,42 +1274,50 @@ function applyLayout() {
   const rootEl = document.documentElement;
   rootEl.style.setProperty("--left-pct", layout.left + "%");
   rootEl.style.setProperty("--cap-pct", layout.capture + "%");
-  const appEl = document.getElementById("app");
-  if (appEl) appEl.dataset.big = layout.big;
-  const bigSel = document.getElementById("big-select");
-  if (bigSel) bigSel.value = layout.big;
+  rootEl.style.setProperty("--left-n", layout.leftNarrow + "%");
+  rootEl.style.setProperty("--cap-n", layout.captureNarrow + "%");
+  for (const slot of LAYOUT_SLOTS) {
+    const el = document.getElementById(layout.slots[slot]);
+    if (el && el.dataset.slot !== slot) el.dataset.slot = slot;
+  }
 }
 function postRectSoon() {
   if (isNative() && isWebAdapter(adapter)) postNativeRect();
   resizeCanvas();
 }
-function setBigPanel(value) {
-  layout.big = value === "camera" ? "camera" : "destination";
-  layout.left = layout.big === "camera" ? LAYOUT_BIG : LAYOUT_LEFT_DEFAULT;
-  layout.capture = layout.big === "camera" ? LAYOUT_BIG : LAYOUT_CAP_DEFAULT;
+function focusSlot(slot) {
+  if (slot !== "top" && slot !== "bottom") return;
+  const id = layout.slots[slot];
+  layout.slots[slot] = layout.slots.focus;
+  layout.slots.focus = id;
   saveLayout();
   applyLayout();
   postRectSoon();
 }
-function setupDivider(el, horizontal) {
+function isNarrowLayout() {
+  return typeof window.matchMedia === "function" && window.matchMedia(NARROW_QUERY).matches;
+}
+function setupDivider(el, outer) {
   if (!el) return;
   el.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
+    const narrow = isNarrowLayout();
     const startX = e.clientX;
     const startY = e.clientY;
-    const startLeft = layout.left;
-    const startCap = layout.capture;
+    const start = { ...layout };
     const appEl = document.getElementById("app");
-    const leftEl = document.getElementById("left");
     const appW = appEl ? appEl.clientWidth || 1 : 1;
-    const leftH = leftEl ? leftEl.clientHeight || 1 : 1;
+    const appH = appEl ? appEl.clientHeight || 1 : 1;
+    const bottomEl = document.getElementById(layout.slots.bottom);
+    if (!outer && !narrow && bottomEl) start.capture = clampLayout((bottomEl.getBoundingClientRect().height / appH) * PERCENT, start.capture);
     function onMove(ev) {
-      if (horizontal) {
-        layout.left = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startLeft + ((ev.clientX - startX) / appW) * PERCENT));
-      } else {
-        layout.capture = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startCap + ((ev.clientY - startY) / leftH) * PERCENT));
-      }
+      const dx = ((ev.clientX - startX) / appW) * PERCENT;
+      const dy = ((ev.clientY - startY) / appH) * PERCENT;
+      if (outer && narrow) layout.leftNarrow = clampLayout(start.leftNarrow + dy, start.leftNarrow);
+      else if (outer) layout.left = clampLayout(start.left + dx, start.left);
+      else if (narrow) layout.captureNarrow = clampLayout(start.captureNarrow - dx, start.captureNarrow);
+      else layout.capture = clampLayout(start.capture - dy, start.capture);
       applyLayout();
       if (isNative() && isWebAdapter(adapter)) postNativeRect();
     }
@@ -1296,8 +1333,9 @@ function setupDivider(el, horizontal) {
     el.addEventListener("pointercancel", onUp);
   });
 }
-const bigSelectEl = document.getElementById("big-select");
-if (bigSelectEl) bigSelectEl.addEventListener("change", () => setBigPanel(bigSelectEl.value));
+for (const btn of document.querySelectorAll(".focus-btn")) {
+  btn.addEventListener("click", () => focusSlot(btn.dataset.target));
+}
 setupDivider(document.getElementById("divider-h"), true);
 setupDivider(document.getElementById("divider-v"), false);
 applyLayout();
