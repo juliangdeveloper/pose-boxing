@@ -1,47 +1,54 @@
-import { CONNECTIONS, LANDMARK, PREVIEW_JOINTS, jointAngles, targetJointAngles, angleWithin, drawAngleArcs, drawVelocitySkeleton, depthIndicators, drawDepthIndicators, coincidenceFromBad, drawMatchJoints, drawMatchPercent } from "../vendor/pose-engine/index.js?v=0.8.0";
+import { CONNECTIONS, LANDMARK } from "./landmarks.js";
+import { PREVIEW_JOINTS } from "./features.js";
+import { jointAngles, targetJointAngles, angleWithin, drawAngleArcs, drawVelocitySkeleton, depthIndicators, drawDepthIndicators, coincidenceFromBad, drawMatchJoints, drawMatchPercent } from "./overlay.js";
 
-export const JOINT_RADIUS_PX = 4;
-export const BONE_WIDTH_PX = 4;
-export const MIN_JOINT_VISIBILITY = 0.4;
-export const MAX_DPR = 2;
-export const GUIDE_BONE_PX = 5;
-export const GUIDE_JOINT_PX = 3.5;
-export const GUIDE_VISIBILITY = 0.5;
-export const GUIDE_H_TOL = 0.55;
-export const GUIDE_V_TOL = 0.45;
-export const GUIDE_ALPHA = 0.42;
-export const GHOST_BONE_PX = 3;
-export const GHOST_JOINT_PX = 3;
-export const GHOST_TOL_RATIO = 0.09;
-export const GHOST_ALPHA = 0.75;
-export const GHOST_MARGIN = 1.15;
-export const FADE_FLOOR = 0.18;
-export const OUTSIDE_FADE = 0.4;
-export const FRAME_MIN_HEIGHT = 0.45;
-export const FRAME_MAX_HEIGHT = 0.88;
-export const FRAME_PAD = 0.02;
-export const LUM_SIZE = 16;
-export const LUM_DARK = 34;
-export const LUM_CENTER_MAX = 72;
-export const LUM_CONTRAST = 42;
-export const LUM_SAMPLE_MS = 600;
-export const HALF = 2;
-export const DASH_ON_PX = 8;
-export const DASH_OFF_PX = 5;
-export const LEFT_PREFIX = "left_";
-export const DETAIL_ARC_PX = 16;
-export const DETAIL_FONT_PX = 11;
-export const DETAIL_MAX_BONE_PX = 10;
-export const DETAIL_MAX_SPEED = 360;
-export const DETAIL_TOL_DEG = 30;
-export const DETAIL_DEPTH_BASE_PX = 4;
-export const DETAIL_DEPTH_GROW_PX = 10;
-export const DETAIL_MATCH_PX = 6;
-export const DETAIL_PCT_PX = 13;
-export const DETAIL_PCT_PAD_PX = 12;
-export const DETAIL_KEY = "pose-boxing.detail";
-export const DETAIL_ON = "1";
-export const DETAIL_OFF = "0";
+export const OVERLAY_UI_DEFAULTS = Object.freeze({ style: "silhouette" });
+const JOINT_RADIUS_PX = 4;
+const BONE_WIDTH_PX = 4;
+const MIN_JOINT_VISIBILITY = 0.4;
+const MAX_DPR = 2;
+const GUIDE_BONE_PX = 5;
+const GUIDE_JOINT_PX = 3.5;
+const GUIDE_VISIBILITY = 0.5;
+const GUIDE_H_TOL = 0.55;
+const GUIDE_V_TOL = 0.45;
+const GUIDE_ALPHA = 0.42;
+const GHOST_BONE_PX = 3;
+const GHOST_JOINT_PX = 3;
+const GHOST_TOL_RATIO = 0.09;
+const GHOST_ALPHA = 0.75;
+const GHOST_MARGIN = 1.15;
+const FADE_FLOOR = 0.18;
+const OUTSIDE_FADE = 0.4;
+const FRAME_MIN_HEIGHT = 0.45;
+const FRAME_MAX_HEIGHT = 0.88;
+const FRAME_PAD = 0.02;
+const LUM_SIZE = 16;
+const LUM_DARK = 34;
+const LUM_CENTER_MAX = 72;
+const LUM_CONTRAST = 42;
+const LUM_SAMPLE_MS = 600;
+const HALF = 2;
+const DASH_ON_PX = 8;
+const DASH_OFF_PX = 5;
+const LEFT_PREFIX = "left_";
+const DETAIL_ARC_PX = 16;
+const DETAIL_FONT_PX = 11;
+const DETAIL_MAX_BONE_PX = 10;
+const DETAIL_MAX_SPEED = 360;
+const DETAIL_TOL_DEG = 30;
+const DETAIL_DEPTH_BASE_PX = 4;
+const DETAIL_DEPTH_GROW_PX = 10;
+const DETAIL_MATCH_PX = 6;
+const DETAIL_PCT_PX = 13;
+const DETAIL_PCT_PAD_PX = 12;
+const SIL_TORSO_RATIO = 0.6;
+const SIL_ARM_RATIO = 0.3;
+const SIL_LEG_RATIO = 0.36;
+const SIL_HEAD_RATIO = 0.5;
+const SIL_ALPHA = 0.55;
+const TAU = Math.PI * 2;
+const HEAD_RADIUS_RATIO = 0.06;
 
 export const T_GUIDE = Object.freeze({
   nose: [0.5, 0.09],
@@ -59,20 +66,21 @@ export const T_GUIDE = Object.freeze({
   right_ankle: [0.58, 0.92],
 });
 
-export const COLOR = Object.freeze({
+export const OVERLAY_COLOR = Object.freeze({
   bone: "rgba(255,255,255,0.85)",
   boneLeft: "#3ddc97",
   boneRight: "#5aa9ff",
   joint: "#ffffff",
   guideWait: "rgba(255,255,255,0.42)",
   guideOk: "#3ddc97",
+  guideBad: "#ffb547",
   ghost: "#5aa9ff",
   ghostBad: "#ff6b6b",
 });
 
-export const ALERT_TEXT = Object.freeze({
-  tooFar: "Aléjate un paso",
-  tooNear: "Acércate",
+export const OVERLAY_TEXT = Object.freeze({
+  tooFar: "Al\u00e9jate un paso",
+  tooNear: "Ac\u00e9rcate",
   outFrame: "Entra en el cuadro",
   dark: "Poca luz",
   backlight: "Contraluz",
@@ -92,8 +100,9 @@ export const GHOST_BONES = Object.freeze([
   ["left_hip", "left_knee"], ["left_knee", "left_ankle"], ["right_hip", "right_knee"], ["right_knee", "right_ankle"],
 ].map(([a, b]) => [PREVIEW_JOINTS.indexOf(a), PREVIEW_JOINTS.indexOf(b)]));
 
-export const LUM_WEIGHT = Object.freeze([0.2126, 0.7152, 0.0722]);
-export const LUM_CENTER = Object.freeze({ lo: 0.25, hi: 0.75 });
+const LUM_WEIGHT = Object.freeze([0.2126, 0.7152, 0.0722]);
+const LUM_CENTER = Object.freeze({ lo: 0.25, hi: 0.75 });
+const NOSE_INDEX = PREVIEW_JOINTS.indexOf("nose");
 
 export function visibilityOf(p) {
   return p && typeof p.visibility === "number" ? p.visibility : 1;
@@ -192,8 +201,10 @@ export function ghostMapped(pts, lm, mirrored) {
   });
 }
 
-export function createCameraOverlay(options) {
-  const o = Object.assign({ canvas: null, stage: null, video: null, alertEl: null, getPoseById: null, getTargetPoseId: null, isCalibrating: null }, options || {});
+export function createPoseOverlay(options) {
+  const o = Object.assign({}, OVERLAY_UI_DEFAULTS, options || {});
+  const style = o.style === "line" ? "line" : "silhouette";
+  const texts = Object.assign({}, OVERLAY_TEXT, o.texts || {});
   const ctx = o.canvas ? o.canvas.getContext("2d") : null;
   const leftJoints = new Set();
   Object.keys(LANDMARK).forEach((k) => { if (k.indexOf(LEFT_PREFIX) === 0) leftJoints.add(LANDMARK[k]); });
@@ -205,6 +216,9 @@ export function createCameraOverlay(options) {
   lumCanvas.width = LUM_SIZE;
   lumCanvas.height = LUM_SIZE;
   const lumCtx = lumCanvas.getContext("2d", { willReadFrequently: true });
+  const silCanvas = document.createElement("canvas");
+  const silCtx = silCanvas.getContext("2d");
+  let destroyed = false;
 
   function stageBox() {
     const el = o.stage || o.canvas;
@@ -267,10 +281,10 @@ export function createCameraOverlay(options) {
     if (!running || !frame || !frame.landmarks) return "";
     const lm = frame.landmarks;
     const h = bodyHeight(lm);
-    if (!h) return ALERT_TEXT.outFrame;
-    if (h > FRAME_MAX_HEIGHT) return ALERT_TEXT.tooFar;
-    if (!feetVisible(lm)) return ALERT_TEXT.outFrame;
-    if (h < FRAME_MIN_HEIGHT) return ALERT_TEXT.tooNear;
+    if (!h) return texts.outFrame;
+    if (h > FRAME_MAX_HEIGHT) return texts.tooFar;
+    if (!feetVisible(lm)) return texts.outFrame;
+    if (h < FRAME_MIN_HEIGHT) return texts.tooNear;
     return "";
   }
 
@@ -278,8 +292,8 @@ export function createCameraOverlay(options) {
     if (!running) return "";
     if (frame && frame.features) return "";
     if (lumMean === null || lumCenter === null || lumBorder === null) return "";
-    if (lumMean < LUM_DARK) return ALERT_TEXT.dark;
-    if (lumCenter < LUM_CENTER_MAX && lumBorder - lumCenter > LUM_CONTRAST) return ALERT_TEXT.backlight;
+    if (lumMean < LUM_DARK) return texts.dark;
+    if (lumCenter < LUM_CENTER_MAX && lumBorder - lumCenter > LUM_CONTRAST) return texts.backlight;
     return "";
   }
 
@@ -287,7 +301,210 @@ export function createCameraOverlay(options) {
     return lightAlert(frame, running) || framingAlert(frame, running) || "";
   }
 
-  function drawGuide(lm, box, mirrored) {
+  function boneColor(a, b) {
+    return leftJoints.has(a) && leftJoints.has(b) ? OVERLAY_COLOR.boneLeft : leftJoints.has(a) || leftJoints.has(b) ? OVERLAY_COLOR.bone : OVERLAY_COLOR.boneRight;
+  }
+
+  function drawSkeletonDetail(frame, lm, px) {
+    drawVelocitySkeleton(ctx, lm, CONNECTIONS, frame.motion, px, {
+      baseWidthPx: BONE_WIDTH_PX,
+      maxBonePx: DETAIL_MAX_BONE_PX,
+      maxAngVel: DETAIL_MAX_SPEED,
+      jointRadiusPx: JOINT_RADIUS_PX,
+      jointColor: OVERLAY_COLOR.joint,
+      colorForConnection: (a, b) => boneColor(a, b),
+      fadeOf: (p) => fadeOf(p),
+    });
+  }
+
+  function drawDetail(frame, px, target) {
+    const angles = jointAngles(frame.landmarks, { minVisibility: MIN_JOINT_VISIBILITY });
+    const targetAngles = target && target.mapped ? targetJointAngles(target.mapped) : {};
+    drawAngleArcs(ctx, angles, px, {
+      arcRadiusPx: DETAIL_ARC_PX,
+      fontPx: DETAIL_FONT_PX,
+      colorFor: (item) => {
+        const ok = angleWithin(item.angleDeg, targetAngles[item.joint], DETAIL_TOL_DEG);
+        return ok === null ? OVERLAY_COLOR.joint : ok ? OVERLAY_COLOR.guideOk : OVERLAY_COLOR.ghostBad;
+      },
+    });
+    drawDepthIndicators(ctx, depthIndicators(frame.worldLandmarks), px, {
+      depthBasePx: DETAIL_DEPTH_BASE_PX,
+      depthGrowPx: DETAIL_DEPTH_GROW_PX,
+      depthColor: OVERLAY_COLOR.ghost,
+    });
+    if (target && target.mapped && target.bad) {
+      const coincidence = coincidenceFromBad(target.mapped, target.bad);
+      drawMatchJoints(ctx, target.mapped, frame.landmarks, target.bad, px, {
+        matchJointPx: DETAIL_MATCH_PX,
+        minVisibility: MIN_JOINT_VISIBILITY,
+        okColor: OVERLAY_COLOR.guideOk,
+        badColor: OVERLAY_COLOR.ghostBad,
+        fadeOf: (p) => fadeOf(p),
+      });
+      drawMatchPercent(ctx, coincidence.percent, {
+        pctFontPx: DETAIL_PCT_PX,
+        pctPadPx: DETAIL_PCT_PAD_PX,
+        pctColor: OVERLAY_COLOR.joint,
+      });
+    }
+  }
+
+  function drawSkeleton(lm, box, px) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineWidth = BONE_WIDTH_PX;
+    for (const [a, b] of CONNECTIONS) {
+      const pa = lm[a];
+      const pb = lm[b];
+      if (!pa || !pb) continue;
+      const A = px(pa);
+      const B = px(pb);
+      ctx.globalAlpha = Math.min(fadeOf(pa), fadeOf(pb));
+      ctx.strokeStyle = boneColor(a, b);
+      ctx.beginPath();
+      ctx.moveTo(A.x, A.y);
+      ctx.lineTo(B.x, B.y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = OVERLAY_COLOR.joint;
+    lm.forEach((p) => {
+      if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
+      const P = px(p);
+      ctx.globalAlpha = fadeOf(p);
+      ctx.beginPath();
+      ctx.arc(P.x, P.y, JOINT_RADIUS_PX, 0, TAU);
+      ctx.fill();
+    });
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function boneRatio(index) {
+    if (index <= 3) return SIL_TORSO_RATIO;
+    if (index <= 7) return SIL_ARM_RATIO;
+    return SIL_LEG_RATIO;
+  }
+
+  function drawSilhouette(mapped, px, styleOfBone, styleOfJoint) {
+    const size = stageBox();
+    const w = size.w;
+    const h = size.h;
+    if (!w || !h) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    if (silCanvas.width !== Math.round(w * dpr) || silCanvas.height !== Math.round(h * dpr)) {
+      silCanvas.width = Math.round(w * dpr);
+      silCanvas.height = Math.round(h * dpr);
+    }
+    silCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    silCtx.clearRect(0, 0, w, h);
+    silCtx.lineCap = "round";
+    silCtx.lineJoin = "round";
+    const jointRadius = new Array(mapped.length).fill(0);
+    const jointColor = new Array(mapped.length).fill(null);
+    GHOST_BONES.forEach(([a, b], i) => {
+      const A = mapped[a];
+      const B = mapped[b];
+      if (!A || !B) return;
+      const PA = px(A);
+      const PB = px(B);
+      const len = Math.hypot(PB.x - PA.x, PB.y - PA.y);
+      if (!(len > 0)) return;
+      const bstyle = styleOfBone(i);
+      const width = Math.max(3, len * boneRatio(i));
+      silCtx.strokeStyle = bstyle.color;
+      silCtx.lineWidth = width;
+      silCtx.beginPath();
+      silCtx.moveTo(PA.x, PA.y);
+      silCtx.lineTo(PB.x, PB.y);
+      silCtx.stroke();
+      [a, b].forEach((j) => {
+        jointRadius[j] = Math.max(jointRadius[j], width * 0.52);
+        jointColor[j] = bstyle.color;
+      });
+    });
+    const nose = mapped[NOSE_INDEX];
+    const shoulderL = mapped[PREVIEW_JOINTS.indexOf("left_shoulder")];
+    const shoulderR = mapped[PREVIEW_JOINTS.indexOf("right_shoulder")];
+    if (nose && shoulderL && shoulderR) {
+      const N = px(nose);
+      const sl = px(shoulderL);
+      const sr = px(shoulderR);
+      const mid = { x: (sl.x + sr.x) / HALF, y: (sl.y + sr.y) / HALF };
+      const radius = Math.max(5, Math.hypot(N.x - mid.x, N.y - mid.y) * SIL_HEAD_RATIO);
+      silCtx.fillStyle = styleOfBone(0).color;
+      silCtx.beginPath();
+      silCtx.arc(N.x, N.y, radius, 0, TAU);
+      silCtx.fill();
+    }
+    mapped.forEach((g, i) => {
+      if (!g || !jointRadius[i]) return;
+      const G = px(g);
+      silCtx.fillStyle = styleOfJoint && styleOfJoint(i) ? styleOfJoint(i).color : jointColor[i];
+      silCtx.beginPath();
+      silCtx.arc(G.x, G.y, jointRadius[i], 0, TAU);
+      silCtx.fill();
+    });
+    ctx.save();
+    ctx.globalAlpha = SIL_ALPHA;
+    ctx.drawImage(silCanvas, 0, 0, w, h);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  const T_GUIDE_PTS = PREVIEW_JOINTS.map((name) => T_GUIDE[name] || null);
+
+  function drawGuideSilhouette(frame, px) {
+    const mapped = ghostMapped(T_GUIDE_PTS, frame.landmarks, frame.mirrored);
+    if (!mapped) return null;
+    const covered = {};
+    GUIDE_BONES.forEach(([aName, bName, orient]) => {
+      covered[aName + "|" + bName] = segmentCovered(frame.landmarks, aName, bName, orient);
+    });
+    const styleOfBone = (i) => {
+      const aName = PREVIEW_JOINTS[GHOST_BONES[i][0]];
+      const bName = PREVIEW_JOINTS[GHOST_BONES[i][1]];
+      const ok = covered[aName + "|" + bName] === true || (aName === "left_hip" && bName === "right_hip" ? covered["left_shoulder|right_shoulder"] === true : false);
+      return { color: ok ? OVERLAY_COLOR.guideOk : OVERLAY_COLOR.guideBad };
+    };
+    const styleOfJoint = (i) => {
+      const name = PREVIEW_JOINTS[i];
+      const bad = GUIDE_BONES.some(([aName, bName]) => (aName === name || bName === name) && covered[aName + "|" + bName] !== true);
+      return { color: bad ? OVERLAY_COLOR.guideBad : OVERLAY_COLOR.guideOk };
+    };
+    drawSilhouette(mapped, px, styleOfBone, styleOfJoint);
+    const bad = mapped.map((g, i) => !!g && styleOfJoint(i).color !== OVERLAY_COLOR.guideOk);
+    return { mapped, bad };
+  }
+
+  function drawGhostSilhouette(frame, box, px) {
+    const id = o.getTargetPoseId ? o.getTargetPoseId(frame) : null;
+    if (!id) return null;
+    const pose = o.getPoseById ? o.getPoseById(id) : null;
+    if (!pose) return null;
+    const mapped = ghostMapped(pose.pts, frame.landmarks, frame.mirrored);
+    if (!mapped) return null;
+    const h = Math.max(box.h, 1);
+    const tol = GHOST_TOL_RATIO * h;
+    const bad = new Array(mapped.length).fill(false);
+    mapped.forEach((g, i) => {
+      if (!g) return;
+      const name = PREVIEW_JOINTS[i];
+      const player = frame.landmarks && frame.landmarks[LANDMARK[name]];
+      if (player && visibilityOf(player) >= MIN_JOINT_VISIBILITY && isFinite(player.x) && isFinite(player.y)) {
+        const P = px(player);
+        const G = px(g);
+        bad[i] = Math.hypot(P.x - G.x, P.y - G.y) > tol;
+      }
+    });
+    const styleOfBone = (i) => ({ color: bad[GHOST_BONES[i][0]] || bad[GHOST_BONES[i][1]] ? OVERLAY_COLOR.ghostBad : OVERLAY_COLOR.ghost });
+    const styleOfJoint = (i) => ({ color: bad[i] ? OVERLAY_COLOR.ghostBad : OVERLAY_COLOR.ghost });
+    drawSilhouette(mapped, px, styleOfBone, styleOfJoint);
+    return { mapped, bad };
+  }
+
+  function drawGuideLine(frame, box, mirrored) {
+    const lm = frame.landmarks;
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineWidth = GUIDE_BONE_PX;
@@ -299,27 +516,27 @@ export function createCameraOverlay(options) {
       const B = { x: box.x + (mirrored ? 1 - tb[0] : tb[0]) * box.w, y: box.y + tb[1] * box.h };
       const ok = segmentCovered(lm, aName, bName, orient);
       ctx.globalAlpha = GUIDE_ALPHA;
-      ctx.strokeStyle = ok ? COLOR.guideOk : COLOR.guideWait;
+      ctx.strokeStyle = ok ? OVERLAY_COLOR.guideOk : OVERLAY_COLOR.guideWait;
       if (ok) ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.moveTo(A.x, A.y);
       ctx.lineTo(B.x, B.y);
       ctx.stroke();
     });
-    ctx.fillStyle = COLOR.joint;
+    ctx.fillStyle = OVERLAY_COLOR.joint;
     Object.keys(T_GUIDE).forEach((name) => {
       const t = T_GUIDE[name];
       const P = { x: box.x + (mirrored ? 1 - t[0] : t[0]) * box.w, y: box.y + t[1] * box.h };
       ctx.globalAlpha = GUIDE_ALPHA;
       ctx.beginPath();
-      ctx.arc(P.x, P.y, GUIDE_JOINT_PX, 0, Math.PI * HALF);
+      ctx.arc(P.x, P.y, GUIDE_JOINT_PX, 0, TAU);
       ctx.fill();
     });
     ctx.restore();
     ctx.globalAlpha = 1;
   }
 
-  function drawGhost(frame, box, px) {
+  function drawGhostLine(frame, box, px) {
     const id = o.getTargetPoseId ? o.getTargetPoseId(frame) : null;
     if (!id) return null;
     const pose = o.getPoseById ? o.getPoseById(id) : null;
@@ -344,7 +561,7 @@ export function createCameraOverlay(options) {
     ctx.lineWidth = GHOST_BONE_PX;
     ctx.setLineDash([DASH_ON_PX, DASH_OFF_PX]);
     ctx.globalAlpha = GHOST_ALPHA;
-    ctx.strokeStyle = COLOR.ghost;
+    ctx.strokeStyle = OVERLAY_COLOR.ghost;
     GHOST_BONES.forEach(([a, b]) => {
       const A = mapped[a];
       const B = mapped[b];
@@ -360,10 +577,10 @@ export function createCameraOverlay(options) {
     mapped.forEach((g, i) => {
       if (!g) return;
       const G = px(g);
-      ctx.fillStyle = bad[i] ? COLOR.ghostBad : COLOR.ghost;
+      ctx.fillStyle = bad[i] ? OVERLAY_COLOR.ghostBad : OVERLAY_COLOR.ghost;
       ctx.globalAlpha = GHOST_ALPHA;
       ctx.beginPath();
-      ctx.arc(G.x, G.y, GHOST_JOINT_PX, 0, Math.PI * HALF);
+      ctx.arc(G.x, G.y, GHOST_JOINT_PX, 0, TAU);
       ctx.fill();
     });
     ctx.restore();
@@ -371,83 +588,8 @@ export function createCameraOverlay(options) {
     return { mapped, bad };
   }
 
-  function drawSkeleton(lm, box, px) {
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineWidth = BONE_WIDTH_PX;
-    for (const [a, b] of CONNECTIONS) {
-      const pa = lm[a];
-      const pb = lm[b];
-      if (!pa || !pb) continue;
-      const A = px(pa);
-      const B = px(pb);
-      ctx.globalAlpha = Math.min(fadeOf(pa), fadeOf(pb));
-      ctx.strokeStyle = leftJoints.has(a) && leftJoints.has(b) ? COLOR.boneLeft : leftJoints.has(a) || leftJoints.has(b) ? COLOR.bone : COLOR.boneRight;
-      ctx.beginPath();
-      ctx.moveTo(A.x, A.y);
-      ctx.lineTo(B.x, B.y);
-      ctx.stroke();
-    }
-    ctx.fillStyle = COLOR.joint;
-    lm.forEach((p) => {
-      if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
-      const P = px(p);
-      ctx.globalAlpha = fadeOf(p);
-      ctx.beginPath();
-      ctx.arc(P.x, P.y, JOINT_RADIUS_PX, 0, Math.PI * HALF);
-      ctx.fill();
-    });
-    ctx.restore();
-    ctx.globalAlpha = 1;
-  }
-
-  function drawSkeletonDetail(frame, lm, px) {
-    drawVelocitySkeleton(ctx, lm, CONNECTIONS, frame.motion, px, {
-      baseWidthPx: BONE_WIDTH_PX,
-      maxBonePx: DETAIL_MAX_BONE_PX,
-      maxAngVel: DETAIL_MAX_SPEED,
-      jointRadiusPx: JOINT_RADIUS_PX,
-      jointColor: COLOR.joint,
-      colorForConnection: (a, b) => leftJoints.has(a) && leftJoints.has(b) ? COLOR.boneLeft : leftJoints.has(a) || leftJoints.has(b) ? COLOR.bone : COLOR.boneRight,
-      fadeOf: (p) => fadeOf(p),
-    });
-  }
-
-  function drawDetail(frame, px, target) {
-    const angles = jointAngles(frame.landmarks, { minVisibility: MIN_JOINT_VISIBILITY });
-    const targetAngles = target && target.mapped ? targetJointAngles(target.mapped) : {};
-    drawAngleArcs(ctx, angles, px, {
-      arcRadiusPx: DETAIL_ARC_PX,
-      fontPx: DETAIL_FONT_PX,
-      colorFor: (item) => {
-        const ok = angleWithin(item.angleDeg, targetAngles[item.joint], DETAIL_TOL_DEG);
-        return ok === null ? COLOR.joint : ok ? COLOR.guideOk : COLOR.ghostBad;
-      },
-    });
-    drawDepthIndicators(ctx, depthIndicators(frame.worldLandmarks), px, {
-      depthBasePx: DETAIL_DEPTH_BASE_PX,
-      depthGrowPx: DETAIL_DEPTH_GROW_PX,
-      depthColor: COLOR.ghost,
-    });
-    if (target && target.mapped && target.bad) {
-      const coincidence = coincidenceFromBad(target.mapped, target.bad);
-      drawMatchJoints(ctx, target.mapped, frame.landmarks, target.bad, px, {
-        matchJointPx: DETAIL_MATCH_PX,
-        minVisibility: MIN_JOINT_VISIBILITY,
-        okColor: COLOR.guideOk,
-        badColor: COLOR.ghostBad,
-        fadeOf: (p) => fadeOf(p),
-      });
-      drawMatchPercent(ctx, coincidence.percent, {
-        pctFontPx: DETAIL_PCT_PX,
-        pctPadPx: DETAIL_PCT_PAD_PX,
-        pctColor: COLOR.joint,
-      });
-    }
-  }
-
   function draw(frame) {
-    if (!ctx || !o.canvas) return;
+    if (!ctx || !o.canvas || destroyed) return;
     const size = stageBox();
     ctx.clearRect(0, 0, size.w, size.h);
     const lm = frame && frame.landmarks;
@@ -456,8 +598,11 @@ export function createCameraOverlay(options) {
     const px = (p) => ({ x: box.x + (frame.mirrored ? 1 - p.x : p.x) * box.w, y: box.y + p.y * box.h });
     const calibrating = o.isCalibrating ? o.isCalibrating() : false;
     let target = null;
-    if (calibrating) drawGuide(lm, box, frame.mirrored);
-    else target = drawGhost(frame, box, px);
+    if (calibrating) {
+      if (style === "line") drawGuideLine(frame, box, frame.mirrored);
+      else target = drawGuideSilhouette(frame, px);
+    } else if (style === "line") target = drawGhostLine(frame, box, px);
+    else target = drawGhostSilhouette(frame, box, px);
     const detail = o.isDetail ? o.isDetail() : false;
     if (detail) drawSkeletonDetail(frame, lm, px);
     else drawSkeleton(lm, box, px);
@@ -497,5 +642,10 @@ export function createCameraOverlay(options) {
     lumBorder = null;
   }
 
-  return { draw, updateAlert, resize, clear, stageAlert };
+  function destroy() {
+    destroyed = true;
+    clear();
+  }
+
+  return { draw, updateAlert, resize, clear, destroy, stageAlert };
 }

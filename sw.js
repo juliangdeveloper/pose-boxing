@@ -1,6 +1,6 @@
 const PREFIX = "pose-boxing-";
-const CACHE = PREFIX + "v1.5.0-h";
-const RUNTIME = PREFIX + "runtime-v1.5.0-h";
+const CACHE = PREFIX + "v1.5.0-u";
+const RUNTIME = PREFIX + "runtime-v1.5.0-u";
 const RUNTIME_HOSTS = ["cdn.jsdelivr.net", "storage.googleapis.com"];
 const ASSETS = [
   "./",
@@ -11,7 +11,6 @@ const ASSETS = [
   "./js/mapping.js",
   "./js/library.js",
   "./js/keys.js",
-  "./js/overlay.js",
   "./js/sheet.js",
   "./js/touch.js",
   "./js/defaults.js",
@@ -29,6 +28,10 @@ const ASSETS = [
   "./vendor/pose-engine/depth.js",
   "./vendor/pose-engine/motion.js",
   "./vendor/pose-engine/overlay.js",
+  "./vendor/pose-engine/overlay-ui.js",
+  "./vendor/pose-engine/capture-ui.js",
+  "./vendor/pose-engine/library-ui.js",
+  "./vendor/pose-engine/reset-ui.js",
   "./vendor/pose-engine/version.txt",
   "./manifest.json",
   "./assets/icon.svg",

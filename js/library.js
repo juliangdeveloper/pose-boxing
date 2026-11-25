@@ -1,5 +1,5 @@
-import { FEATURES_VERSION } from "../vendor/pose-engine/index.js?v=0.8.0";
-import { DEFAULT_MOVEMENTS } from "./defaults.js?v=1.5.0";
+import { FEATURES_VERSION } from "../vendor/pose-engine/index.js?v=0.8.1";
+import { DEFAULT_MOVEMENTS } from "./defaults.js?v=1.5.0-u";
 export const LIBRARY_KEY = "pose-engine.library";
 export const POSE_PREFIX = "p-";
 export const ID_RADIX = 36;

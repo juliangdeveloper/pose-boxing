@@ -1,12 +1,18 @@
-import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.8.0";
-import { DEFAULT_POSES } from "./defaults.js?v=1.5.0";
-import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.5.0";
-import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.5.0";
-import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.5.0";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.5.0";
-import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.5.0";
-import { createCameraOverlay, DETAIL_KEY, DETAIL_ON, DETAIL_OFF } from "./overlay.js?v=1.5.0";
-import { createSheet } from "./sheet.js?v=1.5.0";
+import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.8.1";
+import { createPoseOverlay } from "../vendor/pose-engine/overlay-ui.js?v=0.8.1";
+import { mountCapture, mountPoseEditor } from "../vendor/pose-engine/capture-ui.js?v=0.8.1";
+import { mountLibrary } from "../vendor/pose-engine/library-ui.js?v=0.8.1";
+import { mountReset } from "../vendor/pose-engine/reset-ui.js?v=0.8.1";
+import { DEFAULT_POSES } from "./defaults.js?v=1.5.0-u";
+import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.5.0-u";
+import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.5.0-u";
+import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.5.0-u";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.5.0-u";
+import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.5.0-u";
+import { createSheet } from "./sheet.js?v=1.5.0-u";
+const DETAIL_KEY = "pose-boxing.detail";
+const DETAIL_ON = "1";
+const DETAIL_OFF = "0";
 const SPEED_KEY = "pose-boxing.speed";
 const COLLAPSE_KEY = "pose-boxing.collapsed";
 const LAYOUT_KEY = "pose-boxing.layout";
@@ -486,14 +492,18 @@ speedEl.addEventListener("change", () => {
   speed = parseFloat(speedEl.value) || SPEED_DEFAULT;
   applySpeed();
 });
-document.getElementById("reset").addEventListener("click", () => {
-  mapping = validateMapping(null, adapter, new Set(items().map((i) => i.token)));
-  persistMapping();
-  assignToken = null;
-  comboCapture.stop();
-  speed = SPEED_DEFAULT;
-  renderMapping();
-  applySpeed();
+mountReset(document.body, {
+  button: document.getElementById("reset"),
+  confirm: false,
+  onConfirm: () => {
+    mapping = validateMapping(null, adapter, new Set(items().map((i) => i.token)));
+    persistMapping();
+    assignToken = null;
+    comboCapture.stop();
+    speed = SPEED_DEFAULT;
+    renderMapping();
+    applySpeed();
+  },
 });
 function showWebAlert(text) {
   if (!text) {
@@ -916,7 +926,7 @@ detailBtn.addEventListener("click", () => {
   renderDetail();
   if (lastFrame) overlay.draw(lastFrame);
 });
-const overlay = createCameraOverlay({
+const overlay = createPoseOverlay({
   canvas,
   stage,
   video,
@@ -925,6 +935,7 @@ const overlay = createCameraOverlay({
   getTargetPoseId: ghostTarget,
   isCalibrating: () => engine.calibrating(),
   isDetail: () => detailOn,
+  style: "line",
 });
 function resizeCanvas() {
   overlay.resize();
@@ -961,41 +972,99 @@ engine.on("calibration", (c) => {
     statusEl.textContent = "Calibrando: muestra la pose T";
   }
 });
-engine.on("capture", (c) => {
-  const active = c && c.state !== "idle";
-  captureStopBtn.hidden = !active && !pendingFeatures;
-  if (c && c.result === "captured" && c.features) {
-    pendingFeatures = c.features;
-    poseEditor.hidden = false;
+function savePoseEditor(label) {
+  if (!pendingFeatures) return;
+  stored = readLibrary();
+  if (pendingReplaceId) {
+    const i = stored.poses.findIndex((p) => p.id === pendingReplaceId);
+    if (i >= 0) {
+      const fresh = createPoseFromFeatures(pendingFeatures, label);
+      if (fresh) {
+        const keepId = stored.poses[i].id;
+        const keepAt = stored.poses[i].createdAt;
+        stored.poses[i] = Object.assign(fresh, { id: keepId, createdAt: keepAt });
+      }
+    }
+    writeLibrary(stored);
+    library = mergeLibrary(DEFAULT_POSES, stored);
+    selectedPoseId = pendingReplaceId;
+    statusEl.textContent = "Pose actualizada";
+  } else {
+    const fresh = createPoseFromFeatures(pendingFeatures, label);
+    if (!fresh) return;
+    stored.poses.push(fresh);
+    writeLibrary(stored);
+    library = mergeLibrary(DEFAULT_POSES, stored);
+    selectedPoseId = fresh.id;
+    statusEl.textContent = "Pose guardada";
+  }
+  pendingFeatures = null;
+  pendingReplaceId = null;
+  poseEditor.hidden = true;
+  captureStopBtn.hidden = true;
+  captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
+  engine.cancelCapture();
+  syncLibraryToEngine();
+  mapping = validateMapping(activeProfile ? activeProfile.mapping : null, adapter, new Set(items().map((i) => i.token)));
+  renderMapping();
+  libraryUI.refresh();
+}
+function retryPoseEditor() {
+  pendingFeatures = null;
+  poseEditor.hidden = true;
+  engine.startCapture();
+  captureHint.textContent = "Haz la pose T para capturar";
+}
+function discardPoseEditor() {
+  pendingFeatures = null;
+  pendingReplaceId = null;
+  poseEditor.hidden = true;
+  captureStopBtn.hidden = true;
+  engine.cancelCapture();
+  captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
+}
+const poseEditorMount = mountPoseEditor(document.getElementById("body-poses"), {
+  editor: poseEditor,
+  nameInput: poseNameInput,
+  saveButton: poseSaveBtn,
+  retryButton: poseRetryBtn,
+  discardButton: poseDiscardBtn,
+  onSave: savePoseEditor,
+  onRetry: retryPoseEditor,
+  onDiscard: discardPoseEditor,
+});
+const captureUI = mountCapture(document.getElementById("body-poses"), {
+  variant: "inline",
+  cancelButton: captureStopBtn,
+  hintEl: captureHint,
+  secondsEl: captureSeconds,
+  texts: {
+    captureFailed: "No se vio el cuerpo. Vuelve a hacer la pose T.",
+    countdownHint: "Ponte en la pose",
+    countdownStatus: (s) => "Capturando " + s,
+    holdingHint: "Mantén la pose T",
+    waitingHint: "Haz la pose T para capturar",
+  },
+  onCaptured: (features) => {
+    pendingFeatures = features;
     captureSeconds.hidden = true;
     captureStopBtn.hidden = false;
     if (pendingReplaceId) {
       const existing = poseById(pendingReplaceId);
-      poseNameInput.value = existing ? existing.name : "";
+      poseEditorMount.show(existing ? existing.name : "");
     } else {
-      poseNameInput.value = nextPoseName(library.poses, POSE_NAME_PREFIX);
+      poseEditorMount.show(nextPoseName(library.poses, POSE_NAME_PREFIX));
     }
     captureHint.textContent = "Pose lista. Elige el nombre y guarda.";
     statusEl.textContent = "Pose capturada";
-    return;
-  }
-  if (c && c.result === "no-body") {
-    captureHint.textContent = "No se vio el cuerpo. Vuelve a hacer la pose T.";
+  },
+  onNoBody: () => {
     statusEl.textContent = "No se vio el cuerpo";
-    return;
-  }
-  if (c && c.state === "countdown") {
-    captureSeconds.hidden = false;
-    captureSeconds.textContent = String(c.seconds);
-    captureHint.textContent = "Ponte en la pose";
-    statusEl.textContent = "Capturando " + c.seconds;
-  } else if (c && c.state === "holding") {
-    captureSeconds.hidden = true;
-    captureHint.textContent = "Mantén la pose T";
-  } else if (active) {
-    captureSeconds.hidden = true;
-    captureHint.textContent = "Haz la pose T para capturar";
-  }
+  },
+  onStatus: (text) => { statusEl.textContent = text; },
+});
+engine.on("capture", (c) => {
+  captureUI.render({ snapshot: c, pendingFeatures });
 });
 engine.on("error", (e) => {
   const messages = {
@@ -1032,128 +1101,53 @@ captureStopBtn.addEventListener("click", () => {
   captureStopBtn.hidden = true;
   captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
 });
-poseSaveBtn.addEventListener("click", () => {
-  if (!pendingFeatures) return;
-  const label = poseNameInput.value;
-  stored = readLibrary();
-  if (pendingReplaceId) {
-    const i = stored.poses.findIndex((p) => p.id === pendingReplaceId);
-    if (i >= 0) {
-      const fresh = createPoseFromFeatures(pendingFeatures, label);
-      if (fresh) {
-        const keepId = stored.poses[i].id;
-        const keepAt = stored.poses[i].createdAt;
-        stored.poses[i] = Object.assign(fresh, { id: keepId, createdAt: keepAt });
-      }
+const libraryUI = mountLibrary(customPosesEl, {
+  layout: "inline",
+  getCustomPoses: () => customPosesOf(stored, DEFAULT_POSES),
+  getSelectedId: () => selectedPoseId,
+  texts: {
+    emptyCustom: "Aún no hay poses propias.",
+    poseNameLabel: "Nombre de la pose",
+    view: "Ver",
+    viewing: "Viendo",
+    record: "Regrabar",
+    remove: "Borrar",
+  },
+  onRename: (id, value) => {
+    stored = readLibrary();
+    const i = stored.poses.findIndex((p) => p.id === id);
+    if (i < 0) return;
+    const next = value.trim();
+    if (!next) {
+      libraryUI.refresh();
+      return;
     }
+    stored.poses[i].name = next;
     writeLibrary(stored);
     library = mergeLibrary(DEFAULT_POSES, stored);
-    selectedPoseId = pendingReplaceId;
-    statusEl.textContent = "Pose actualizada";
-  } else {
-    const fresh = createPoseFromFeatures(pendingFeatures, label);
-    if (!fresh) return;
-    stored.poses.push(fresh);
+    syncLibraryToEngine();
+    renderMapping();
+  },
+  onSelect: (id) => {
+    selectedPoseId = selectedPoseId === id ? null : id;
+    libraryUI.refresh();
+  },
+  onRecord: (id) => startCapture(id),
+  onDelete: (id) => {
+    stored = readLibrary();
+    stored.poses = stored.poses.filter((p) => p.id !== id);
     writeLibrary(stored);
     library = mergeLibrary(DEFAULT_POSES, stored);
-    selectedPoseId = fresh.id;
-    statusEl.textContent = "Pose guardada";
-  }
-  pendingFeatures = null;
-  pendingReplaceId = null;
-  poseEditor.hidden = true;
-  captureStopBtn.hidden = true;
-  captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
-  engine.cancelCapture();
-  syncLibraryToEngine();
-  mapping = validateMapping(activeProfile ? activeProfile.mapping : null, adapter, new Set(items().map((i) => i.token)));
-  renderMapping();
-  renderCustomPoses();
+    if (selectedPoseId === id) selectedPoseId = null;
+    removeAction(mapping, TOKEN_POSE + id);
+    persistMapping();
+    syncLibraryToEngine();
+    renderMapping();
+    syncSheetTouchMarkers();
+    libraryUI.refresh();
+    statusEl.textContent = "Pose borrada";
+  },
 });
-poseRetryBtn.addEventListener("click", () => {
-  pendingFeatures = null;
-  poseEditor.hidden = true;
-  engine.startCapture();
-  captureHint.textContent = "Haz la pose T para capturar";
-});
-poseDiscardBtn.addEventListener("click", () => {
-  pendingFeatures = null;
-  pendingReplaceId = null;
-  poseEditor.hidden = true;
-  captureStopBtn.hidden = true;
-  engine.cancelCapture();
-  captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
-});
-function renderCustomPoses() {
-  customPosesEl.textContent = "";
-  const customs = customPosesOf(stored, DEFAULT_POSES);
-  if (!customs.length) {
-    const empty = document.createElement("p");
-    empty.className = "hint";
-    empty.textContent = "Aún no hay poses propias.";
-    customPosesEl.appendChild(empty);
-    return;
-  }
-  customs.forEach((pose) => {
-    const wrap = document.createElement("div");
-    wrap.className = "custom-pose";
-    wrap.dataset.id = pose.id;
-    const nameInput = document.createElement("input");
-    nameInput.type = "text";
-    nameInput.value = pose.name || "";
-    nameInput.maxLength = 40;
-    nameInput.setAttribute("aria-label", "Nombre de la pose");
-    nameInput.addEventListener("change", () => {
-      stored = readLibrary();
-      const i = stored.poses.findIndex((p) => p.id === pose.id);
-      if (i < 0) return;
-      const next = nameInput.value.trim();
-      if (!next) {
-        nameInput.value = stored.poses[i].name || "";
-        return;
-      }
-      stored.poses[i].name = next;
-      writeLibrary(stored);
-      library = mergeLibrary(DEFAULT_POSES, stored);
-      syncLibraryToEngine();
-      renderMapping();
-    });
-    wrap.appendChild(nameInput);
-    const viewBtn = document.createElement("button");
-    viewBtn.type = "button";
-    viewBtn.textContent = selectedPoseId === pose.id ? "Viendo" : "Ver";
-    viewBtn.setAttribute("aria-pressed", selectedPoseId === pose.id ? "true" : "false");
-    viewBtn.addEventListener("click", () => {
-      selectedPoseId = selectedPoseId === pose.id ? null : pose.id;
-      renderCustomPoses();
-    });
-    wrap.appendChild(viewBtn);
-    const recordBtn = document.createElement("button");
-    recordBtn.type = "button";
-    recordBtn.textContent = "Regrabar";
-    recordBtn.addEventListener("click", () => startCapture(pose.id));
-    wrap.appendChild(recordBtn);
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.textContent = "Borrar";
-    deleteBtn.addEventListener("click", () => {
-      stored = readLibrary();
-      stored.poses = stored.poses.filter((p) => p.id !== pose.id);
-      writeLibrary(stored);
-      library = mergeLibrary(DEFAULT_POSES, stored);
-      if (selectedPoseId === pose.id) selectedPoseId = null;
-      removeAction(mapping, TOKEN_POSE + pose.id);
-      persistMapping();
-      syncLibraryToEngine();
-      renderMapping();
-      syncSheetTouchMarkers();
-      renderCustomPoses();
-      statusEl.textContent = "Pose borrada";
-    });
-    wrap.appendChild(deleteBtn);
-    customPosesEl.appendChild(wrap);
-  });
-}
 const camBtn = document.getElementById("cam");
 function setRunning(on) {
   running = on;
@@ -1322,7 +1316,7 @@ if (isWebAdapter(adapter)) {
 }
 renderMapping();
 syncSheetTouchMarkers();
-renderCustomPoses();
+libraryUI.refresh();
 renderDetail();
 applySpeed();
 resizeCanvas();

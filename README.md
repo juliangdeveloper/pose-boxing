@@ -40,4 +40,4 @@ Cada pose o movimiento se mapea a cualquier tecla o combinación (Shift+W, Ctrl+
 
 ## Créditos
 
-1. pose-engine © Julián Pineda, [MIT](https://github.com/juliangdeveloper/pose-engine) — motor de poses, vendorizado en `vendor/pose-engine` (versión 0.8.0, commit af86c0f).
+1. pose-engine © Julián Pineda, [MIT](https://github.com/juliangdeveloper/pose-engine) — motor de poses, vendorizado en `vendor/pose-engine` (versión 0.8.1, commit e2460dd), con sus módulos de interfaz reutilizables para la biblioteca, la captura, el registro, el restablecer y el visor con modo detallado.
