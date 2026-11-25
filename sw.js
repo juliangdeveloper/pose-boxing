@@ -1,6 +1,6 @@
 const PREFIX = "pose-boxing-";
-const CACHE = PREFIX + "v1.4.0";
-const RUNTIME = PREFIX + "runtime-v1.4.0";
+const CACHE = PREFIX + "v1.5.0";
+const RUNTIME = PREFIX + "runtime-v1.5.0";
 const RUNTIME_HOSTS = ["cdn.jsdelivr.net", "storage.googleapis.com"];
 const ASSETS = [
   "./",
@@ -15,8 +15,6 @@ const ASSETS = [
   "./js/sheet.js",
   "./js/touch.js",
   "./js/defaults.js",
-  "./js/game.js",
-  "./vendor/three.min.js",
   "./vendor/pose-engine/index.js",
   "./vendor/pose-engine/landmarks.js",
   "./vendor/pose-engine/smoothing.js",

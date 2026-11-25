@@ -1,13 +1,23 @@
-import { TRIGGER, cloneCombo, defaultCombosFor, getAdapter, ACTIVE_ADAPTER_ID, originOfUrl, hostnameOfUrl, normalizeUrl } from "./adapters.js?v=1.4.0";
-import { normalizeCombo } from "./keys.js?v=1.4.0";
-import { isTouchAction, normalizeTouch } from "./touch.js?v=1.4.0";
+import { TRIGGER, cloneCombo, defaultCombosFor, getAdapter, originOfUrl, hostnameOfUrl, normalizeUrl } from "./adapters.js?v=1.5.0";
+import { normalizeCombo } from "./keys.js?v=1.5.0";
+import { isTouchAction, normalizeTouch } from "./touch.js?v=1.5.0";
 export const MAPPING_KEY_PREFIX = "pose-boxing.mapping.";
 export const LEGACY_MAPPING_KEY = "pose-boxing.mapping";
 export const PROFILES_KEY = "pose-boxing.profiles";
 export const PROFILE_BY_DEST_KEY = "pose-boxing.profile-by-destination";
 export const SAVED_URLS_KEY = "pose-boxing.urls";
 export const DESTINATION_KEY = "pose-boxing.destination";
-export const MIGRATION_KEY = "pose-boxing.migrated-140";
+export const MIGRATION_KEY = "pose-boxing.migrated-150";
+export const LEGACY_BOXING_ID = "boxing-fury";
+export const FACTORY_IDS = Object.freeze(["p-flexion-arriba", "p-flexion-abajo", "p-dominada-arriba", "p-dominada-abajo", "p-guardia", "p-jab", "p-cross", "p-esquive", "m-flexion-completa", "m-dominada", "m-jab", "m-cross", "m-esquive"]);
+const SEEDED_DEFAULTS = Object.freeze({
+  "pose:p-flexion-arriba": Object.freeze({ keys: Object.freeze(["KeyW"]), mode: TRIGGER.PRESS }),
+  "movement:m-flexion-completa": Object.freeze({ keys: Object.freeze(["KeyW"]), mode: TRIGGER.PRESS }),
+  "pose:p-flexion-abajo": Object.freeze({ keys: Object.freeze(["Space"]), mode: TRIGGER.HOLD }),
+  "pose:p-dominada-abajo": Object.freeze({ keys: Object.freeze(["KeyA"]), mode: TRIGGER.HOLD }),
+  "pose:p-dominada-arriba": Object.freeze({ keys: Object.freeze(["KeyD"]), mode: TRIGGER.HOLD }),
+  "movement:m-dominada": Object.freeze({ keys: Object.freeze(["KeyS"]), mode: TRIGGER.PRESS }),
+});
 export const TOKEN_POSE = "pose:";
 export const TOKEN_MOVEMENT = "movement:";
 export const MODE_PRESS = TRIGGER.PRESS;
@@ -60,6 +70,8 @@ export function cleanMappingValue(raw, adapter) {
       const tokens = Array.isArray(raw[actionId]) ? raw[actionId] : [];
       tokens.forEach((token) => {
         if (typeof token !== "string" || !parseToken(token)) return;
+        const parsed = parseToken(token);
+        if (FACTORY_IDS.indexOf(parsed.id) !== -1) return;
         const combo = cloneCombo({ keys: [action.code], mode: action.trigger === TRIGGER.HOLD ? TRIGGER.HOLD : TRIGGER.PRESS });
         if (combo) out[token] = combo;
       });
@@ -69,6 +81,7 @@ export function cleanMappingValue(raw, adapter) {
   const out = {};
   Object.keys(raw).forEach((token) => {
     if (!parseToken(token)) return;
+    if (FACTORY_IDS.indexOf(parseToken(token).id) !== -1) return;
     const action = cloneAction(raw[token]);
     if (action) out[token] = action;
   });
@@ -158,106 +171,66 @@ export function migrateLegacy() {
   let destProfiles = loadDestProfiles();
   let changed = false;
   const hadMigration = (() => { try { return localStorage.getItem(MIGRATION_KEY) === "1"; } catch (e) { return false; } })();
-  if (!hadMigration) {
-    const oldKeys = [];
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith(MAPPING_KEY_PREFIX)) oldKeys.push(key);
-      }
-    } catch (e) {}
-    const boxingKey = MAPPING_KEY_PREFIX + ACTIVE_ADAPTER_ID;
-    const boxingRaw = readJSON(boxingKey, null);
-    if (boxingRaw) {
-      const adapter = getAdapter(ACTIVE_ADAPTER_ID);
-      const mapping = cleanMappingValue(boxingRaw, adapter);
-      let profile = profiles.find((p) => p.name === "Boxing Fury");
-      if (!profile) {
-        profile = { id: newId("pf-"), name: "Boxing Fury", mapping };
-        profiles.push(profile);
-        changed = true;
-      }
-      if (destProfiles[ACTIVE_ADAPTER_ID] !== profile.id) {
-        destProfiles[ACTIVE_ADAPTER_ID] = profile.id;
-        changed = true;
-      }
+  try {
+    if (localStorage.getItem(DESTINATION_KEY) === LEGACY_BOXING_ID) {
+      localStorage.setItem(DESTINATION_KEY, "sheet");
+      changed = true;
     }
-    oldKeys.forEach((key) => {
-      if (key === boxingKey) return;
-      const suffix = key.slice(MAPPING_KEY_PREFIX.length);
-      if (suffix.indexOf("web:") !== 0) return;
-      const origin = suffix.slice(4);
-      const cleanOrigin = originOfUrl(origin) || (origin && origin.indexOf("http") === 0 ? origin : null);
-      if (!cleanOrigin) return;
-      const raw = readJSON(key, null);
-      const adapter = getAdapter(key.slice(MAPPING_KEY_PREFIX.length));
-      const mapping = raw ? cleanMappingValue(raw, adapter) : {};
-      let urlEntry = savedUrlByOrigin(urls, cleanOrigin);
-      if (!urlEntry) {
-        const href = normalizeUrl(cleanOrigin + "/") || normalizeUrl(cleanOrigin);
-        if (!href) return;
-        const name = hostnameOfUrl(href) || cleanOrigin;
-        urlEntry = { id: newId("u-"), name, url: href };
-        urls.push(urlEntry);
-        changed = true;
-      }
-      const destId = "url:" + urlEntry.id;
-      if (destProfiles[destId] && profileById(profiles, destProfiles[destId])) return;
-      const suggested = urlEntry.name || hostnameOfUrl(urlEntry.url) || cleanOrigin;
-      const created = ensureProfileForDestination(destId, profiles, destProfiles, suggested, mapping, urls);
-      if (created) changed = true;
+  } catch (e) {}
+  const removedIds = new Set();
+  const cleanOne = (raw) => {
+    const out = {};
+    Object.keys(raw || {}).forEach((token) => {
+      if (!parseToken(token)) return;
+      if (FACTORY_IDS.indexOf(parseToken(token).id) !== -1) return;
+      const action = cloneAction(raw[token]);
+      if (action) out[token] = action;
     });
-    const legacyRaw = readJSON(LEGACY_MAPPING_KEY, null);
-    if (legacyRaw && !profiles.some((p) => p.name === "Boxing Fury")) {
-      const adapter = getAdapter(ACTIVE_ADAPTER_ID);
-      const mapping = cleanMappingValue(legacyRaw, adapter);
-      if (Object.keys(mapping).length) {
-        const profile = { id: newId("pf-"), name: "Boxing Fury", mapping };
-        profiles.push(profile);
-        if (!destProfiles[ACTIVE_ADAPTER_ID]) destProfiles[ACTIVE_ADAPTER_ID] = profile.id;
-        changed = true;
-      }
+    return out;
+  };
+  const isSeeded = (raw) => {
+    const keys = Object.keys(raw || {});
+    const seededKeys = Object.keys(SEEDED_DEFAULTS);
+    if (keys.length !== seededKeys.length) return false;
+    for (const token of seededKeys) {
+      const a = cloneAction(raw[token]);
+      const b = cloneAction(SEEDED_DEFAULTS[token]);
+      if (!a || !b) return false;
+      if (!isTouchAction(a) && !isTouchAction(b)) {
+        if (a.mode !== b.mode) return false;
+        if (a.keys.join(",") !== b.keys.join(",")) return false;
+      } else if (JSON.stringify(a) !== JSON.stringify(b)) return false;
     }
-    try {
-      const webUrl = localStorage.getItem("pose-boxing.web-url");
-      if (webUrl && normalizeUrl(webUrl)) {
-        const origin = originOfUrl(webUrl);
-        if (origin && !savedUrlByOrigin(urls, origin)) {
-          urls.push({ id: newId("u-"), name: hostnameOfUrl(webUrl) || origin, url: normalizeUrl(webUrl) });
-          changed = true;
-        }
+    return true;
+  };
+  if (!hadMigration) {
+    profiles = profiles.filter((p) => {
+      if (p && typeof p.name === "string" && p.name.toLowerCase().indexOf("boxing") !== -1 && isSeeded(p.mapping)) {
+        removedIds.add(p.id);
+        changed = true;
+        return false;
       }
-    } catch (e) {}
+      return true;
+    });
   }
-  if (!profiles.length) {
-    const adapter = getAdapter(ACTIVE_ADAPTER_ID);
-    const mapping = defaultCombosFor(adapter);
-    profiles.push({ id: newId("pf-"), name: "Boxing Fury", mapping });
+  profiles = profiles.map((p) => {
+    const cleaned = cleanOne(p.mapping);
+    let name = p.name;
+    if (typeof name === "string" && name.toLowerCase().indexOf("boxing") !== -1) {
+      name = "Perfil";
+    }
+    if (JSON.stringify(cleaned) !== JSON.stringify(p.mapping) || name !== p.name) changed = true;
+    return { id: p.id, name, mapping: cleaned };
+  });
+  for (const id of Array.from(removedIds)) {
+    Object.keys(destProfiles).forEach((k) => { if (destProfiles[k] === id) delete destProfiles[k]; });
+  }
+  if (Object.prototype.hasOwnProperty.call(destProfiles, LEGACY_BOXING_ID)) {
+    delete destProfiles[LEGACY_BOXING_ID];
     changed = true;
   }
-  if (!destProfiles["sheet"]) {
-    const first = firstProfile(profiles);
-    if (first) {
-      destProfiles["sheet"] = first.id;
-      changed = true;
-    }
-  }
-  if (!destProfiles[ACTIVE_ADAPTER_ID]) {
-    const boxing = profiles.find((p) => p.name === "Boxing Fury") || firstProfile(profiles);
-    if (boxing) {
-      destProfiles[ACTIVE_ADAPTER_ID] = boxing.id;
-      changed = true;
-    }
-  }
-  urls.forEach((u) => {
-    const destId = "url:" + u.id;
-    if (!destProfiles[destId]) {
-      const first = firstProfile(profiles);
-      if (first) {
-        destProfiles[destId] = first.id;
-        changed = true;
-      }
-    }
+  Object.keys(destProfiles).forEach((k) => {
+    if (!profileById(profiles, destProfiles[k])) delete destProfiles[k];
   });
   if (changed || !hadMigration) {
     saveProfiles(profiles);
@@ -276,6 +249,7 @@ export function validateMapping(savedMapping, adapter, validTokens) {
   Object.keys(savedMapping).forEach((token) => {
     if (validTokens && !validTokens.has(token)) return;
     if (!parseToken(token)) return;
+    if (FACTORY_IDS.indexOf(parseToken(token).id) !== -1) return;
     const action = cloneAction(savedMapping[token]);
     if (action) base[token] = action;
     else delete base[token];

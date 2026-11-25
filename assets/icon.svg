@@ -1,8 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#0b0d14"/>
-  <ellipse cx="258" cy="225" rx="152" ry="147" fill="#d92b2b"/>
-  <ellipse cx="402" cy="259" rx="50" ry="71" fill="#d92b2b"/>
-  <ellipse cx="225" cy="175" rx="75" ry="65" fill="#ff5555"/>
-  <rect x="196" y="336" width="140" height="116" rx="28" fill="#7a1414"/>
-  <rect x="196" y="336" width="140" height="36" rx="14" fill="#5a0e0e"/>
+  <rect width="512" height="512" rx="112" fill="#0b0d14"/>
+  <rect x="86" y="176" width="340" height="168" rx="84" fill="#1b2233"/>
+  <rect x="86" y="176" width="340" height="168" rx="84" fill="none" stroke="#3ddc97" stroke-width="14"/>
+  <rect x="146" y="224" width="28" height="72" rx="8" fill="#e8ecf4"/>
+  <rect x="124" y="246" width="72" height="28" rx="8" fill="#e8ecf4"/>
+  <circle cx="332" cy="238" r="18" fill="#5aa9ff"/>
+  <circle cx="366" cy="272" r="18" fill="#facc15"/>
+  <circle cx="332" cy="306" r="18" fill="#ff6b6b"/>
+  <circle cx="298" cy="272" r="18" fill="#3ddc97"/>
+  <circle cx="256" cy="212" r="10" fill="#e8ecf4"/>
+  <circle cx="256" cy="308" r="10" fill="#e8ecf4"/>
 </svg>

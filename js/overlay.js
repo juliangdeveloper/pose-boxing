@@ -1,4 +1,4 @@
-import { CONNECTIONS, LANDMARK, PREVIEW_JOINTS, jointAngles, targetJointAngles, angleWithin, drawAngleArcs, drawVelocitySkeleton, depthIndicators, drawDepthIndicators, coincidenceFromBad, drawMatchJoints, drawMatchPercent } from "../vendor/pose-engine/index.js?v=0.7.2";
+import { CONNECTIONS, LANDMARK, PREVIEW_JOINTS, jointAngles, targetJointAngles, angleWithin, drawAngleArcs, drawVelocitySkeleton, depthIndicators, drawDepthIndicators, coincidenceFromBad, drawMatchJoints, drawMatchPercent } from "../vendor/pose-engine/index.js?v=0.8.0";
 
 export const JOINT_RADIUS_PX = 4;
 export const BONE_WIDTH_PX = 4;

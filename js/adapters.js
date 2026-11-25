@@ -1,5 +1,5 @@
-import { keyForCode, normalizeCombo } from "./keys.js?v=1.4.0";
-import { dispatchTouchAt, normalizeTouch } from "./touch.js?v=1.4.0";
+import { keyForCode, normalizeCombo } from "./keys.js?v=1.5.0";
+import { dispatchTouchAt, normalizeTouch } from "./touch.js?v=1.5.0";
 export const TARGET = Object.freeze({ DOCUMENT: "document", IFRAME: "iframe" });
 export const TRIGGER = Object.freeze({ PRESS: "press", HOLD: "hold" });
 export const NATIVE_HANDLER = "poseBoxing";
@@ -55,41 +55,18 @@ export function effectiveKey(code, mods) {
   return keyForCode(code);
 }
 export const PULSE_MS = 90;
-export const ACTIVE_ADAPTER_ID = "boxing-fury";
 export const SHEET_ADAPTER_ID = "sheet";
 export const WEB_ADAPTER_PREFIX = "web:";
 export const URL_DEST_PREFIX = "url:";
 export const WEB_URL_KEY = "pose-boxing.web-url";
-export const BOXING_DEFAULTS = Object.freeze({
-  "pose:p-flexion-arriba": Object.freeze({ keys: Object.freeze(["KeyW"]), mode: TRIGGER.PRESS }),
-  "movement:m-flexion-completa": Object.freeze({ keys: Object.freeze(["KeyW"]), mode: TRIGGER.PRESS }),
-  "pose:p-flexion-abajo": Object.freeze({ keys: Object.freeze(["Space"]), mode: TRIGGER.HOLD }),
-  "pose:p-dominada-abajo": Object.freeze({ keys: Object.freeze(["KeyA"]), mode: TRIGGER.HOLD }),
-  "pose:p-dominada-arriba": Object.freeze({ keys: Object.freeze(["KeyD"]), mode: TRIGGER.HOLD }),
-  "movement:m-dominada": Object.freeze({ keys: Object.freeze(["KeyS"]), mode: TRIGGER.PRESS }),
-});
 export const ADAPTERS = Object.freeze([
-  Object.freeze({
-    id: ACTIVE_ADAPTER_ID,
-    kind: "game",
-    name: "Boxing Fury",
-    target: TARGET.DOCUMENT,
-    actions: Object.freeze([
-      Object.freeze({ id: "punch", name: "Golpe", code: "KeyW", trigger: TRIGGER.PRESS }),
-      Object.freeze({ id: "kick", name: "Patada", code: "KeyS", trigger: TRIGGER.PRESS }),
-      Object.freeze({ id: "block", name: "Bloqueo", code: "Space", trigger: TRIGGER.HOLD }),
-      Object.freeze({ id: "moveLeft", name: "Mover a la izquierda", code: "KeyA", trigger: TRIGGER.HOLD }),
-      Object.freeze({ id: "moveRight", name: "Mover a la derecha", code: "KeyD", trigger: TRIGGER.HOLD }),
-    ]),
-    defaultCombos: BOXING_DEFAULTS,
-  }),
   Object.freeze({
     id: SHEET_ADAPTER_ID,
     kind: "sheet",
     name: "Hoja de texto",
     target: TARGET.DOCUMENT,
     actions: Object.freeze([]),
-    defaultCombos: BOXING_DEFAULTS,
+    defaultCombos: Object.freeze({}),
   }),
 ]);
 export function originOfUrl(url) {
@@ -148,7 +125,7 @@ export function getAdapter(id) {
   const found = ADAPTERS.find((a) => a.id === id);
   if (found) return found;
   if (typeof id === "string" && id.indexOf(WEB_ADAPTER_PREFIX) === 0) return makeWebAdapter(id.slice(WEB_ADAPTER_PREFIX.length));
-  return ADAPTERS[1];
+  return ADAPTERS[0];
 }
 export function isWebAdapter(adapter) {
   return !!adapter && adapter.kind === "web";
@@ -199,6 +176,65 @@ export function dispatchKeyEvent(target, type, code, mods) {
   const m = mods || { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
   target.dispatchEvent(new KeyboardEvent(type, { code, key: effectiveKey(code, m), bubbles: true, cancelable: true, shiftKey: !!m.shiftKey, ctrlKey: !!m.ctrlKey, altKey: !!m.altKey, metaKey: !!m.metaKey }));
   return true;
+}
+export function dispatchWebKey(frameEl, type, code, mods) {
+  if (!frameEl) return false;
+  let doc = null;
+  let win = null;
+  try {
+    doc = frameEl.contentDocument;
+    win = frameEl.contentWindow;
+  } catch (e) {
+    return false;
+  }
+  if (!doc || !win) return false;
+  const target = doc.activeElement || doc.body || doc;
+  const m = mods || { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
+  const ok = dispatchKeyEvent(target, type, code, m);
+  try {
+    const children = doc.querySelectorAll ? doc.querySelectorAll("iframe") : [];
+    for (let i = 0; i < children.length; i++) dispatchWebKey(children[i], type, code, m);
+  } catch (e) {}
+  return ok;
+}
+export function dispatchWebTouch(frameEl, pt, phase, tap) {
+  if (!frameEl || !frameEl.contentWindow) return false;
+  const cx = pt.x * (frameEl.clientWidth || 0);
+  const cy = pt.y * (frameEl.clientHeight || 0);
+  return dispatchWebTouchAt(frameEl, cx, cy, phase, tap);
+}
+export function dispatchWebTouchAt(frameEl, cx, cy, phase, tap) {
+  if (!frameEl) return false;
+  let doc = null;
+  let win = null;
+  try {
+    doc = frameEl.contentDocument;
+    win = frameEl.contentWindow;
+  } catch (e) {
+    return false;
+  }
+  if (!doc || !win) return false;
+  const ok = dispatchTouchAt(win, cx, cy, phase, tap);
+  try {
+    const children = doc.querySelectorAll ? doc.querySelectorAll("iframe") : [];
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      let childCx = cx;
+      let childCy = cy;
+      try {
+        const rect = typeof child.getBoundingClientRect === "function" ? child.getBoundingClientRect() : null;
+        if (rect) {
+          childCx = cx - rect.left;
+          childCy = cy - rect.top;
+        }
+      } catch (e) {
+        childCx = cx;
+        childCy = cy;
+      }
+      dispatchWebTouchAt(child, childCx, childCy, phase, tap);
+    }
+  } catch (e) {}
+  return ok;
 }
 export function createComboDispatcher(options) {
   const opts = Object.assign({ getFrame: null, onUnreachable: null, getAreaEl: null }, options || {});
@@ -260,6 +296,8 @@ export function createComboDispatcher(options) {
     }
     const target = targetFor(adapter);
     if (!target) return out;
+    const frameEl = typeof opts.getFrame === "function" ? opts.getFrame() : null;
+    const useWeb = isWebAdapter(adapter) && frameEl;
     const sent = [];
     down.forEach((code) => {
       const key = adapter.id + ":" + code;
@@ -271,7 +309,8 @@ export function createComboDispatcher(options) {
       } else {
         mods = modifiersOf(clean.keys.concat(heldCodes(adapter)));
       }
-      if (!dispatchKeyEvent(target, "keydown", code, mods)) return;
+      const sentOk = useWeb ? dispatchWebKey(frameEl, "keydown", code, mods) : dispatchKeyEvent(target, "keydown", code, mods);
+      if (!sentOk) return;
       held.add(key);
       out.push(code);
     });
@@ -297,6 +336,8 @@ export function createComboDispatcher(options) {
       return out;
     }
     const target = targetFor(adapter);
+    const frameElUp = typeof opts.getFrame === "function" ? opts.getFrame() : null;
+    const useWebUp = isWebAdapter(adapter) && frameElUp;
     up.forEach((code) => {
       const key = adapter.id + ":" + code;
       if (!held.delete(key)) return;
@@ -307,7 +348,8 @@ export function createComboDispatcher(options) {
       } else {
         mods = modifiersOf(clean.keys.concat(heldCodes(adapter)));
       }
-      if (target) dispatchKeyEvent(target, "keyup", code, mods);
+      if (useWebUp) dispatchWebKey(frameElUp, "keyup", code, mods);
+      else if (target) dispatchKeyEvent(target, "keyup", code, mods);
       out.push(code);
     });
     return out;
@@ -359,7 +401,7 @@ export function createComboDispatcher(options) {
         } else {
           mods = modifiersOf(upClean.keys.concat(heldCodes(adapter)));
         }
-        dispatchKeyEvent(later, "keyup", code, mods);
+        if (isWebAdapter(adapter)) { const fel = typeof opts.getFrame === "function" ? opts.getFrame() : null; if (fel) dispatchWebKey(fel, "keyup", code, mods); else dispatchKeyEvent(later, "keyup", code, mods); } else dispatchKeyEvent(later, "keyup", code, mods);
       });
     }, PULSE_MS);
   }
@@ -383,7 +425,7 @@ export function createComboDispatcher(options) {
             }
           } else if (reachable(adapter)) {
             const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
-            if (frame && frame.contentWindow) dispatchTouchAt(frame.contentWindow, parsed.x * frame.clientWidth, parsed.y * frame.clientHeight, "up", false);
+            if (frame) dispatchWebTouch(frame, parsed, "up", false);
           }
         } catch (e) {}
       });
@@ -419,7 +461,7 @@ export function createComboDispatcher(options) {
       } else {
         mods = modifiersOf(codes.concat(heldCodes(adapter)));
       }
-      if (target) dispatchKeyEvent(target, "keyup", code, mods);
+      if (isWebAdapter(adapter)) { const fel = typeof opts.getFrame === "function" ? opts.getFrame() : null; if (fel) dispatchWebKey(fel, "keyup", code, mods); else if (target) dispatchKeyEvent(target, "keyup", code, mods); } else if (target) dispatchKeyEvent(target, "keyup", code, mods);
     });
   }
   function heldCount() {
@@ -442,8 +484,8 @@ export function createComboDispatcher(options) {
     heldTouch.add(key);
     if (isWebAdapter(adapter)) {
       const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
-      if (!frame || !frame.contentWindow) return false;
-      return dispatchTouchAt(frame.contentWindow, pt.x * frame.clientWidth, pt.y * frame.clientHeight, "down", false);
+      if (!frame) return false;
+      return dispatchWebTouch(frame, pt, "down", false);
     }
     const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;
     if (!area || typeof area.getBoundingClientRect !== "function") return false;
@@ -461,8 +503,8 @@ export function createComboDispatcher(options) {
     if (!heldTouch.delete(key)) return false;
     if (isWebAdapter(adapter)) {
       const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
-      if (!frame || !frame.contentWindow) return false;
-      return dispatchTouchAt(frame.contentWindow, pt.x * frame.clientWidth, pt.y * frame.clientHeight, "up", false);
+      if (!frame) return false;
+      return dispatchWebTouch(frame, pt, "up", false);
     }
     const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;
     if (!area || typeof area.getBoundingClientRect !== "function") return false;
@@ -482,9 +524,9 @@ export function createComboDispatcher(options) {
     if (!reachable(adapter)) return false;
     if (isWebAdapter(adapter)) {
       const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
-      if (!frame || !frame.contentWindow) return false;
-      const downOk = dispatchTouchAt(frame.contentWindow, pt.x * frame.clientWidth, pt.y * frame.clientHeight, "down", false);
-      const upOk = dispatchTouchAt(frame.contentWindow, pt.x * frame.clientWidth, pt.y * frame.clientHeight, "up", true);
+      if (!frame) return false;
+      const downOk = dispatchWebTouch(frame, pt, "down", false);
+      const upOk = dispatchWebTouch(frame, pt, "up", true);
       return downOk && upOk;
     }
     const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;

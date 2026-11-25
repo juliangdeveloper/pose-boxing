@@ -1,15 +1,21 @@
-import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.7.2";
-import { DEFAULT_POSES } from "./defaults.js?v=1.4.0";
-import { ACTIVE_ADAPTER_ID, SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.4.0";
-import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.4.0";
-import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.4.0";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.4.0";
-import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.4.0";
-import { createCameraOverlay, DETAIL_KEY, DETAIL_ON, DETAIL_OFF } from "./overlay.js?v=1.4.0";
-import { createSheet } from "./sheet.js?v=1.4.0";
+import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.8.0";
+import { DEFAULT_POSES } from "./defaults.js?v=1.5.0";
+import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.5.0";
+import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.5.0";
+import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.5.0";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.5.0";
+import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.5.0";
+import { createCameraOverlay, DETAIL_KEY, DETAIL_ON, DETAIL_OFF } from "./overlay.js?v=1.5.0";
+import { createSheet } from "./sheet.js?v=1.5.0";
 const SPEED_KEY = "pose-boxing.speed";
 const COLLAPSE_KEY = "pose-boxing.collapsed";
+const LAYOUT_KEY = "pose-boxing.layout";
 const CALIBRATION_KEY = "pose-engine.calibration";
+const LAYOUT_MIN = 18;
+const LAYOUT_MAX = 78;
+const LAYOUT_LEFT_DEFAULT = 34;
+const LAYOUT_CAP_DEFAULT = 30;
+const LAYOUT_BIG = 68;
 const SPEED_MIN = 0.5;
 const SPEED_MAX = 1;
 const SPEED_DEFAULT = 1;
@@ -42,7 +48,7 @@ let savedUrls = migrated.urls;
 let destProfiles = migrated.destProfiles;
 let destinationId = loadDestination() || SHEET_ADAPTER_ID;
 function validateDestination(id) {
-  if (id === SHEET_ADAPTER_ID || id === ACTIVE_ADAPTER_ID) return id;
+  if (id === SHEET_ADAPTER_ID) return id;
   if (typeof id === "string" && id.indexOf(URL_DEST_PREFIX) === 0) {
     const entry = savedUrlById(savedUrls, id.slice(URL_DEST_PREFIX.length));
     if (entry) return id;
@@ -51,7 +57,7 @@ function validateDestination(id) {
 }
 destinationId = validateDestination(destinationId);
 function adapterForDestination(id) {
-  if (id === ACTIVE_ADAPTER_ID || id === SHEET_ADAPTER_ID) return getAdapter(id);
+  if (id === SHEET_ADAPTER_ID) return getAdapter(id);
   if (typeof id === "string" && id.indexOf(URL_DEST_PREFIX) === 0) {
     const entry = savedUrlById(savedUrls, id.slice(URL_DEST_PREFIX.length));
     if (entry) return makeWebAdapter(entry.url, id);
@@ -131,7 +137,7 @@ const sheetClear = document.getElementById("sheet-clear");
 const webFrame = document.getElementById("web-frame");
 const webWrap = document.getElementById("web-wrap");
 const webAlertEl = document.getElementById("web-alert");
-const gameContent = document.getElementById("game-content");
+const gameContent = null;
 const detailBtn = document.getElementById("detail");
 const engine = createPoseEngine({
   video,
@@ -299,6 +305,16 @@ function saveAssign(token) {
 function renderMapping() {
   mappingEl.textContent = "";
   const list = items();
+  if (!activeProfile || !profiles.length) {
+    const empty = document.createElement("div");
+    const msg = document.createElement("p");
+    msg.className = "hint";
+    msg.textContent = "Aún no hay perfiles. Crea uno para asignar teclas y toques.";
+    empty.appendChild(msg);
+    mappingEl.appendChild(empty);
+    syncSheetTouchMarkers();
+    return;
+  }
   list.forEach((item) => {
     const token = item.token;
     const wrap = document.createElement("div");
@@ -490,7 +506,6 @@ function showWebAlert(text) {
 }
 function destinationLabel(id) {
   if (id === SHEET_ADAPTER_ID) return "Hoja de texto";
-  if (id === ACTIVE_ADAPTER_ID) return "Boxing Fury";
   if (typeof id === "string" && id.indexOf(URL_DEST_PREFIX) === 0) {
     const entry = savedUrlById(savedUrls, id.slice(URL_DEST_PREFIX.length));
     if (entry) return entry.name || hostnameOfUrl(entry.url) || entry.url;
@@ -509,10 +524,6 @@ function renderDestSelect() {
     opt.textContent = entry.name || hostnameOfUrl(entry.url) || entry.url;
     destSelect.appendChild(opt);
   });
-  const boxingOpt = document.createElement("option");
-  boxingOpt.value = ACTIVE_ADAPTER_ID;
-  boxingOpt.textContent = "Boxing Fury";
-  destSelect.appendChild(boxingOpt);
   destSelect.value = destinationId;
 }
 function renderProfileSelects() {
@@ -532,7 +543,11 @@ function renderProfileSelects() {
   });
   profileNameInput.value = activeProfile ? activeProfile.name : "";
   const delBtn = document.getElementById("profile-delete");
-  if (delBtn) delBtn.disabled = profiles.length <= 1;
+  if (delBtn) delBtn.disabled = profiles.length === 0;
+  const dupBtn = document.getElementById("profile-duplicate");
+  if (dupBtn) dupBtn.disabled = !activeProfile;
+  const renBtn = document.getElementById("profile-rename");
+  if (renBtn) renBtn.disabled = !activeProfile;
 }
 function renderSavedUrls() {
   urlListEl.textContent = "";
@@ -557,7 +572,7 @@ function updateChrome() {
   const sheet = destinationId === SHEET_ADAPTER_ID;
   sheetWrap.hidden = !sheet;
   webWrap.hidden = !web;
-  gameContent.hidden = web || sheet;
+  if (gameContent) gameContent.hidden = web || sheet;
   document.getElementById("game").classList.toggle("web", web);
   if (!web) showWebAlert("");
   destSelect.value = destinationId;
@@ -728,13 +743,16 @@ profileNameInput.addEventListener("keydown", (e) => {
 });
 document.getElementById("profile-delete").addEventListener("click", () => {
   profiles = loadProfiles();
-  if (profiles.length <= 1 || !activeProfile) return;
+  if (!activeProfile) return;
   const removeId = activeProfile.id;
   profiles = profiles.filter((p) => p.id !== removeId);
   destProfiles = loadDestProfiles();
   const fallback = profiles[0];
   Object.keys(destProfiles).forEach((k) => {
-    if (destProfiles[k] === removeId) destProfiles[k] = fallback.id;
+    if (destProfiles[k] === removeId) {
+      if (fallback) destProfiles[k] = fallback.id;
+      else delete destProfiles[k];
+    }
   });
   saveProfiles(profiles);
   saveDestProfiles(destProfiles);
@@ -1178,7 +1196,7 @@ window.PoseBoxing = {
   destination: () => destinationId,
   setDestination: (id) => setDestination(id),
   destinations: () => {
-    const list = [SHEET_ADAPTER_ID, ACTIVE_ADAPTER_ID];
+    const list = [SHEET_ADAPTER_ID];
     savedUrls.forEach((u) => list.push(URL_DEST_PREFIX + u.id));
     return list;
   },
@@ -1200,7 +1218,6 @@ window.PoseBoxing = {
     return entry ? entry.url : adapter.url || "";
   },
   setAdapter: (id) => {
-    if (id === ACTIVE_ADAPTER_ID) return setDestination(ACTIVE_ADAPTER_ID);
     if (typeof id === "string" && id.indexOf(URL_DEST_PREFIX) === 0) return setDestination(id);
     if (typeof id === "string" && id.indexOf("http") === 0) {
       const origin = originOfUrl(id);
@@ -1215,6 +1232,78 @@ window.PoseBoxing = {
   clearSheet: () => sheet.clear(),
 };
 versionEl.textContent = GAME_VERSION;
+let layout = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY));
+    const big = raw && raw.big === "camera" ? "camera" : "destination";
+    const clamp = (v, d) => typeof v === "number" && isFinite(v) ? Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, v)) : d;
+    return { big, left: clamp(raw && raw.left, big === "camera" ? LAYOUT_BIG : LAYOUT_LEFT_DEFAULT), capture: clamp(raw && raw.capture, big === "camera" ? LAYOUT_BIG : LAYOUT_CAP_DEFAULT) };
+  } catch (e) {
+    return { big: "destination", left: LAYOUT_LEFT_DEFAULT, capture: LAYOUT_CAP_DEFAULT };
+  }
+})();
+function saveLayout() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
+}
+function applyLayout() {
+  const rootEl = document.documentElement;
+  rootEl.style.setProperty("--left-pct", layout.left + "%");
+  rootEl.style.setProperty("--cap-pct", layout.capture + "%");
+  const appEl = document.getElementById("app");
+  if (appEl) appEl.dataset.big = layout.big;
+  const bigSel = document.getElementById("big-select");
+  if (bigSel) bigSel.value = layout.big;
+}
+function postRectSoon() {
+  if (isNative() && isWebAdapter(adapter)) postNativeRect();
+  resizeCanvas();
+}
+function setBigPanel(value) {
+  layout.big = value === "camera" ? "camera" : "destination";
+  layout.left = layout.big === "camera" ? LAYOUT_BIG : LAYOUT_LEFT_DEFAULT;
+  layout.capture = layout.big === "camera" ? LAYOUT_BIG : LAYOUT_CAP_DEFAULT;
+  saveLayout();
+  applyLayout();
+  postRectSoon();
+}
+function setupDivider(el, horizontal) {
+  if (!el) return;
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startLeft = layout.left;
+    const startCap = layout.capture;
+    const appEl = document.getElementById("app");
+    const leftEl = document.getElementById("left");
+    const appW = appEl ? appEl.clientWidth || 1 : 1;
+    const leftH = leftEl ? leftEl.clientHeight || 1 : 1;
+    function onMove(ev) {
+      if (horizontal) {
+        layout.left = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startLeft + ((ev.clientX - startX) / appW) * PERCENT));
+      } else {
+        layout.capture = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startCap + ((ev.clientY - startY) / leftH) * PERCENT));
+      }
+      applyLayout();
+    }
+    function onUp() {
+      saveLayout();
+      postRectSoon();
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+    }
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+  });
+}
+const bigSelectEl = document.getElementById("big-select");
+if (bigSelectEl) bigSelectEl.addEventListener("change", () => setBigPanel(bigSelectEl.value));
+setupDivider(document.getElementById("divider-h"), true);
+setupDivider(document.getElementById("divider-v"), false);
+applyLayout();
 applyCollapse();
 renderDestSelect();
 renderProfileSelects();
