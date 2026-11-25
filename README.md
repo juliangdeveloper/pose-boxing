@@ -2,7 +2,7 @@
 
 Boxing Fury controlado con poses del cuerpo mediante [pose-engine](https://juliangdeveloper.github.io/pose-engine/). App web (HTML, JS, Three.js) en horizontal: controles a la izquierda, captura en vivo del esqueleto debajo, juego a la derecha.
 
-Versión v1.1.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
+Versión v1.2.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
 
 ## Ejecutar
 
@@ -12,17 +12,19 @@ Cualquier servidor estático desde la raíz:
 python3 -m http.server 8000
 ```
 
-## Acciones del juego y mapeo por defecto
+## Poses propias
 
-Las poses y movimientos se inyectan como las teclas que el juego ya acepta a través del módulo `js/adapters.js`. Cambiar de juego es cambiar de adaptador; el módulo `js/mapping.js` guarda el mapeo por juego en `localStorage`. La sección Mapeo del panel superior izquierdo lista dinámicamente las acciones del adaptador activo. Todos los movimientos por defecto leen ambos brazos: un puño solo cuenta si el otro brazo permanece en guardia.
+La sección Poses captura tu pose con la cámara: enciende la cámara, pulsa Capturar pose, haz la pose T y mantén, luego ponte en la pose que quieres guardar y espera la cuenta de 3. El motor promedia varias muestras y queda vista previa con el fantasma sobre tu esqueleto en vivo. Puedes editar el nombre, tocar Ver para ver el fantasma, regrabar la misma pose (la reemplaza) o borrarla. Las poses quedan guardadas en `localStorage` (clave compartida `pose-engine.library`) y están disponibles para cualquier juego: Boxing Fury o una página web.
 
-1. Golpe: Puño izquierdo, Puño derecho
-2. Patada: sin asignar
-3. Bloqueo: Guardia izquierda, Guardia derecha, Defensa
-4. Mover a la izquierda: Mano derecha en T, Esquiva izquierda
-5. Mover a la derecha: Mano izquierda en T, Esquiva derecha
+## Mapeo por juego
 
-Brazos arriba queda como pose libre, sin asignar. La calibración usa la pose T del motor. El panel inferior izquierdo muestra el esqueleto en vivo, la silueta guía de pose T al calibrar, el fantasma de la pose grabada seleccionada con articulaciones que no coinciden en rojo, y los avisos de distancia, encuadre y luz del motor. Las secciones del panel superior izquierdo son colapsables y su estado se recuerda en el dispositivo.
+Cada pose o movimiento se mapea a cualquier tecla o combinación (Shift+W, Ctrl+Espacio, varias teclas a la vez). Pulsa Asignar y presiona la combinación en el teclado, o toca las teclas de la lista (pensada para iPhone/iPad sin teclado). Cada tecla tiene modo Pulsar (un pulso al hacer la pose) o Mantener (mientras dure la pose). El mapeo se guarda por juego en `localStorage` (`pose-boxing.mapping.<juego>`).
+
+Por defecto en Boxing Fury: Golpe con W (Pulsar), Bloqueo con Espacio (Mantener), Mover a la izquierda con A (Mantener), Mover a la derecha con D (Mantener); Patada queda sin asignar. La calibración usa la pose T del motor. El panel inferior muestra el esqueleto en vivo, la silueta guía al calibrar, el fantasma de la pose capturada y los avisos de distancia, encuadre y luz del motor. Las secciones del panel superior son colapsables y su estado se recuerda en el dispositivo.
+
+## Página web
+
+En la sección Juego elige Página web, pega la URL que quieras y pulsa Abrir. La página se abre en un iframe a pantalla completa junto a la cámara y las poses inyectan eventos `keydown`/`keyup` en el iframe. El mapeo se guarda por URL/origen. Si la página pertenece a otro sitio y no acepta eventos, la app muestra un aviso corto. No existe lista de juegos: solo la URL que pegues tú.
 
 ## Créditos
 
