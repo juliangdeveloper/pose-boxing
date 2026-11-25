@@ -33,7 +33,56 @@ body {
 #controls { flex: 1 1 55%; overflow-y: auto; }
 #capture { flex: 1 1 45%; display: flex; flex-direction: column; }
 
-h1 { font-size: 17px; letter-spacing: 1px; margin-bottom: 8px; color: #ffffff; }
+[hidden] { display: none !important; }
+
+h1 { font-size: 17px; letter-spacing: 1px; margin: 0 0 8px; color: #ffffff; }
+
+.collapse { border-top: 1px solid #171b26; margin-top: 2px; }
+.collapse-head { margin: 0; }
+.collapse-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 2px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+}
+.collapse-indicator {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  position: relative;
+  color: #9aa3b2;
+}
+.collapse-indicator::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translate(-50%, -50%) rotate(135deg);
+  transform-origin: center;
+  transition: transform 0.18s;
+}
+.collapse[data-open="false"] .collapse-indicator::before {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+.collapse[data-open="false"] .collapse-body {
+  display: none;
+}
+.collapse-body { min-height: 0; }
 
 .action {
   border-top: 1px solid #171b26;
@@ -79,13 +128,44 @@ button:active { transform: scale(0.97); }
 #reset { width: 100%; }
 #version { margin-left: auto; font-size: 10.5px; color: #6b7280; }
 
-#skeleton {
+#stage {
+  position: relative;
   flex: 1;
-  width: 100%;
   min-height: 0;
-  display: block;
   background: #000000;
   border-radius: 6px;
+  overflow: hidden;
+}
+#stage video,
+#stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+#video.mirrored { transform: scaleX(-1); }
+#stage-alert {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 10px;
+  margin: 0;
+  max-width: calc(100% - 16px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(11, 13, 20, 0.86);
+  border: 1px solid #2a3040;
+  color: #e8ecf4;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #capture-status {
   min-height: 16px;
@@ -108,7 +188,6 @@ button:active { transform: scale(0.97); }
   min-height: 0;
 }
 #game canvas { position: absolute; inset: 0; display: block; }
-#video { display: none; }
 
 .overlay {
   position: absolute;

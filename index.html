@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#05060a">
 <title>Pose Boxing</title>
-<link rel="manifest" href="manifest.json?v=1.0.0">
-<link rel="icon" href="assets/icon.svg?v=1.0.0">
-<link rel="apple-touch-icon" href="assets/icon-180.png?v=1.0.0">
-<link rel="stylesheet" href="css/app.css?v=1.0.0">
+<link rel="manifest" href="manifest.json?v=1.1.0">
+<link rel="icon" href="assets/icon.svg?v=1.1.0">
+<link rel="apple-touch-icon" href="assets/icon-180.png?v=1.1.0">
+<link rel="stylesheet" href="css/app.css?v=1.1.0">
 <script>
-const GAME_VERSION = 'v1.0.0';
+const GAME_VERSION = 'v1.1.0';
 </script>
 </head>
 <body>
@@ -18,24 +18,38 @@ const GAME_VERSION = 'v1.0.0';
   <div id="left">
     <section id="controls" class="panel">
       <h1>Pose Boxing</h1>
-      <div id="mapping"></div>
-      <div class="row">
-        <label for="speed">Velocidad</label>
-        <select id="speed">
-          <option value="0.5">0.5&times;</option>
-          <option value="0.6">0.6&times;</option>
-          <option value="0.7">0.7&times;</option>
-          <option value="0.8">0.8&times;</option>
-          <option value="0.9">0.9&times;</option>
-          <option value="1">1.0&times;</option>
-        </select>
+      <div class="collapse" data-section="mapping">
+        <h2 class="collapse-head"><button class="collapse-toggle" type="button" id="toggle-mapping" aria-expanded="true" aria-controls="body-mapping"><span class="collapse-title">Mapeo</span><span class="collapse-indicator" aria-hidden="true"></span></button></h2>
+        <div class="collapse-body" id="body-mapping">
+          <div id="mapping"></div>
+        </div>
       </div>
-      <div class="row">
-        <button id="reset" type="button">Restaurar valores por defecto</button>
+      <div class="collapse" data-section="options">
+        <h2 class="collapse-head"><button class="collapse-toggle" type="button" id="toggle-options" aria-expanded="true" aria-controls="body-options"><span class="collapse-title">Ajustes</span><span class="collapse-indicator" aria-hidden="true"></span></button></h2>
+        <div class="collapse-body" id="body-options">
+          <div class="row">
+            <label for="speed">Velocidad</label>
+            <select id="speed">
+              <option value="0.5">0.5&times;</option>
+              <option value="0.6">0.6&times;</option>
+              <option value="0.7">0.7&times;</option>
+              <option value="0.8">0.8&times;</option>
+              <option value="0.9">0.9&times;</option>
+              <option value="1">1.0&times;</option>
+            </select>
+          </div>
+          <div class="row">
+            <button id="reset" type="button">Restaurar valores por defecto</button>
+          </div>
+        </div>
       </div>
     </section>
     <section id="capture" class="panel">
-      <canvas id="skeleton"></canvas>
+      <div id="stage">
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="skeleton"></canvas>
+        <p id="stage-alert" hidden aria-live="polite"></p>
+      </div>
       <div id="capture-status" aria-live="polite"></div>
       <div class="row">
         <button id="cam" type="button">C&aacute;mara</button>
@@ -81,9 +95,8 @@ const GAME_VERSION = 'v1.0.0';
     <div id="combo-display"></div>
   </div>
 </div>
-<video id="video" playsinline muted autoplay></video>
-<script src="vendor/three.min.js?v=1.0.0"></script>
-<script src="js/game.js?v=1.0.0"></script>
-<script type="module" src="js/app.js?v=1.0.0"></script>
+<script src="vendor/three.min.js?v=1.1.0"></script>
+<script src="js/game.js?v=1.1.0"></script>
+<script type="module" src="js/app.js?v=1.1.0"></script>
 </body>
 </html>

@@ -1,12 +1,15 @@
 const PREFIX = "pose-boxing-";
-const CACHE = PREFIX + "v1.0.0";
-const RUNTIME = PREFIX + "runtime-v1.0.0";
+const CACHE = PREFIX + "v1.1.0";
+const RUNTIME = PREFIX + "runtime-v1.1.0";
 const RUNTIME_HOSTS = ["cdn.jsdelivr.net", "storage.googleapis.com"];
 const ASSETS = [
   "./",
   "./index.html",
   "./css/app.css",
   "./js/app.js",
+  "./js/adapters.js",
+  "./js/mapping.js",
+  "./js/overlay.js",
   "./js/defaults.js",
   "./js/game.js",
   "./vendor/three.min.js",
@@ -21,6 +24,9 @@ const ASSETS = [
   "./vendor/pose-engine/calibration.js",
   "./vendor/pose-engine/detector.js",
   "./vendor/pose-engine/camera.js",
+  "./vendor/pose-engine/depth.js",
+  "./vendor/pose-engine/motion.js",
+  "./vendor/pose-engine/onset.js",
   "./vendor/pose-engine/version.txt",
   "./manifest.json",
   "./assets/icon.svg",
