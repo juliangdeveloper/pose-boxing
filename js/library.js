@@ -1,4 +1,5 @@
-import { FEATURES_VERSION } from "../vendor/pose-engine/index.js?v=0.6.1";
+import { FEATURES_VERSION } from "../vendor/pose-engine/index.js?v=0.7.2";
+import { DEFAULT_MOVEMENTS } from "./defaults.js?v=1.4.0";
 export const LIBRARY_KEY = "pose-engine.library";
 export const POSE_PREFIX = "p-";
 export const ID_RADIX = 36;
@@ -43,7 +44,11 @@ export function mergeLibrary(defaults, stored) {
   (stored.poses || []).forEach((pose) => {
     if (!poses.some((p) => p.id === pose.id)) poses.push(pose);
   });
-  return { poses, movements: (stored.movements || []).slice() };
+  const movements = (DEFAULT_MOVEMENTS || []).slice();
+  (stored.movements || []).forEach((move) => {
+    if (!movements.some((m) => m.id === move.id)) movements.push(move);
+  });
+  return { poses, movements };
 }
 export function customPosesOf(stored, defaults) {
   const defaultIds = new Set((defaults || []).map((p) => p.id));

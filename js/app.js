@@ -1,10 +1,11 @@
-import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.6.1";
-import { DEFAULT_POSES } from "./defaults.js?v=1.3.0";
-import { ACTIVE_ADAPTER_ID, WEB_URL_KEY, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, adapterIdForUrl, makeWebAdapter, isIframeReachable, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.3.0";
-import { itemsForLibrary, loadMapping, saveMapping, comboFor, setCombo, removeCombo, TOKEN_POSE } from "./mapping.js?v=1.3.0";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.3.0";
-import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.3.0";
-import { createCameraOverlay } from "./overlay.js?v=1.3.0";
+import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.7.2";
+import { DEFAULT_POSES } from "./defaults.js?v=1.4.0";
+import { ACTIVE_ADAPTER_ID, SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.4.0";
+import { itemsForLibrary, comboFor, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.4.0";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.4.0";
+import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.4.0";
+import { createCameraOverlay, DETAIL_KEY, DETAIL_ON, DETAIL_OFF } from "./overlay.js?v=1.4.0";
+import { createSheet } from "./sheet.js?v=1.4.0";
 const SPEED_KEY = "pose-boxing.speed";
 const COLLAPSE_KEY = "pose-boxing.collapsed";
 const CALIBRATION_KEY = "pose-engine.calibration";
@@ -12,7 +13,6 @@ const SPEED_MIN = 0.5;
 const SPEED_MAX = 1;
 const SPEED_DEFAULT = 1;
 const SPEED_STEP = 10;
-const SECTION_GAME = "game";
 const SECTION_POSES = "poses";
 const SECTION_MAPPING = "mapping";
 const SECTION_OPTIONS = "options";
@@ -26,19 +26,53 @@ const MODE_HOLD_LABEL = "Mantener";
 const ASSIGN_HINT = "Pulsa la combinación en tu teclado o toca las teclas.";
 let stored = readLibrary();
 let library = mergeLibrary(DEFAULT_POSES, stored);
-let adapter = getAdapter(ACTIVE_ADAPTER_ID);
-function readWebUrl() {
-  try {
-    return localStorage.getItem(WEB_URL_KEY) || "";
-  } catch (e) {
-    return "";
+const migrated = migrateLegacy();
+let profiles = migrated.profiles;
+let savedUrls = migrated.urls;
+let destProfiles = migrated.destProfiles;
+let destinationId = loadDestination() || SHEET_ADAPTER_ID;
+function validateDestination(id) {
+  if (id === SHEET_ADAPTER_ID || id === ACTIVE_ADAPTER_ID) return id;
+  if (typeof id === "string" && id.indexOf(URL_DEST_PREFIX) === 0) {
+    const entry = savedUrlById(savedUrls, id.slice(URL_DEST_PREFIX.length));
+    if (entry) return id;
   }
+  return SHEET_ADAPTER_ID;
 }
-let webUrl = readWebUrl();
+destinationId = validateDestination(destinationId);
+function adapterForDestination(id) {
+  if (id === ACTIVE_ADAPTER_ID || id === SHEET_ADAPTER_ID) return getAdapter(id);
+  if (typeof id === "string" && id.indexOf(URL_DEST_PREFIX) === 0) {
+    const entry = savedUrlById(savedUrls, id.slice(URL_DEST_PREFIX.length));
+    if (entry) return makeWebAdapter(entry.url, id);
+  }
+  return getAdapter(SHEET_ADAPTER_ID);
+}
+let adapter = adapterForDestination(destinationId);
+let activeProfile = activeProfileFor(destinationId, profiles, destProfiles);
 function items() {
   return itemsForLibrary(library);
 }
-let mapping = loadMapping(adapter, items());
+function loadActiveMapping() {
+  const valid = new Set(items().map((i) => i.token));
+  const prof = activeProfileFor(destinationId, profiles, destProfiles);
+  activeProfile = prof;
+  return validateMapping(prof ? prof.mapping : null, adapter, valid);
+}
+let mapping = loadActiveMapping();
+function persistMapping() {
+  if (!activeProfile) return;
+  activeProfile.mapping = JSON.parse(JSON.stringify(mapping));
+  saveProfiles(profiles);
+}
+function syncUrls() {
+  saveSavedUrls(savedUrls);
+}
+function syncDestProfiles() {
+  saveDestProfiles(destProfiles);
+  profiles = loadProfiles();
+  destProfiles = loadDestProfiles();
+}
 let speed = (function () {
   try {
     const raw = localStorage.getItem(SPEED_KEY);
@@ -46,6 +80,13 @@ let speed = (function () {
     return v >= SPEED_MIN && v <= SPEED_MAX ? Math.round(v * SPEED_STEP) / SPEED_STEP : SPEED_DEFAULT;
   } catch (e) {
     return SPEED_DEFAULT;
+  }
+})();
+let detailOn = (function () {
+  try {
+    return localStorage.getItem(DETAIL_KEY) === DETAIL_ON;
+  } catch (e) {
+    return false;
   }
 })();
 const video = document.getElementById("video");
@@ -66,16 +107,22 @@ const poseNameInput = document.getElementById("pose-name");
 const poseSaveBtn = document.getElementById("pose-save");
 const poseRetryBtn = document.getElementById("pose-retry");
 const poseDiscardBtn = document.getElementById("pose-discard");
-const tabBoxing = document.getElementById("tab-boxing");
-const tabWeb = document.getElementById("tab-web");
-const webUrlInput = document.getElementById("web-url");
-const webGoBtn = document.getElementById("web-go");
-const webCloseBtn = document.getElementById("web-close");
-const webOriginEl = document.getElementById("web-origin");
-const webAlertEl = document.getElementById("web-alert");
+const destSelect = document.getElementById("dest-select");
+const profileSelect = document.getElementById("profile-select");
+const profileSelectTop = document.getElementById("profile-select-top");
+const profileNameInput = document.getElementById("profile-name");
+const urlNameInput = document.getElementById("url-name");
+const urlInput = document.getElementById("url-input");
+const urlListEl = document.getElementById("url-list");
+const sheetWrap = document.getElementById("sheet-wrap");
+const sheetText = document.getElementById("sheet-text");
+const sheetHeld = document.getElementById("sheet-held");
+const sheetClear = document.getElementById("sheet-clear");
 const webFrame = document.getElementById("web-frame");
 const webWrap = document.getElementById("web-wrap");
+const webAlertEl = document.getElementById("web-alert");
 const gameContent = document.getElementById("game-content");
+const detailBtn = document.getElementById("detail");
 const engine = createPoseEngine({
   video,
   poses: library.poses,
@@ -127,7 +174,7 @@ function collapseState() {
   } catch (e) {
     saved = null;
   }
-  const base = { [SECTION_GAME]: true, [SECTION_POSES]: true, [SECTION_MAPPING]: true, [SECTION_OPTIONS]: true };
+  const base = { [SECTION_POSES]: true, [SECTION_MAPPING]: true, [SECTION_OPTIONS]: true };
   if (!saved || typeof saved !== "object") return base;
   return Object.assign(base, saved);
 }
@@ -212,9 +259,7 @@ function saveAssign(token) {
   const keys = normalizeCombo(assignDraftKeys);
   if (!keys.length) return;
   setCombo(mapping, token, { keys, mode: assignDraftMode });
-  saveMapping(adapter, mapping);
-  const draftMode = assignDraftMode;
-  assignDraftMode = draftMode;
+  persistMapping();
   comboCapture.stop();
   assignToken = null;
   renderMapping();
@@ -252,7 +297,7 @@ function renderMapping() {
       removeBtn.textContent = "Quitar tecla";
       removeBtn.addEventListener("click", () => {
         removeCombo(mapping, token);
-        saveMapping(adapter, mapping);
+        persistMapping();
         if (assignToken === token) comboCapture.stop(), assignToken = null;
         renderMapping();
       });
@@ -333,8 +378,8 @@ speedEl.addEventListener("change", () => {
   applySpeed();
 });
 document.getElementById("reset").addEventListener("click", () => {
-  mapping = loadMapping(adapter, items());
-  saveMapping(adapter, mapping);
+  mapping = validateMapping(null, adapter, new Set(items().map((i) => i.token)));
+  persistMapping();
   assignToken = null;
   comboCapture.stop();
   speed = SPEED_DEFAULT;
@@ -350,28 +395,79 @@ function showWebAlert(text) {
   webAlertEl.hidden = false;
   webAlertEl.textContent = text;
 }
-function updateWebChrome() {
-  const web = isWebAdapter(adapter);
-  tabBoxing.setAttribute("aria-pressed", web ? "false" : "true");
-  tabWeb.setAttribute("aria-pressed", web ? "true" : "false");
-  tabBoxing.classList.toggle("active", !web);
-  tabWeb.classList.toggle("active", web);
-  webWrap.hidden = !web;
-  gameContent.hidden = web;
-  document.getElementById("game").classList.toggle("web", web);
-  webOriginEl.textContent = web ? (adapter.origin || "") : "";
-  if (!web) showWebAlert("");
+function destinationLabel(id) {
+  if (id === SHEET_ADAPTER_ID) return "Hoja de texto";
+  if (id === ACTIVE_ADAPTER_ID) return "Boxing Fury";
+  if (typeof id === "string" && id.indexOf(URL_DEST_PREFIX) === 0) {
+    const entry = savedUrlById(savedUrls, id.slice(URL_DEST_PREFIX.length));
+    if (entry) return entry.name || hostnameOfUrl(entry.url) || entry.url;
+  }
+  return id;
 }
-function setAdapter(next) {
-  dispatcher.releaseAll(adapter);
-  adapter = next;
-  activeTokens.clear();
-  holdRef.clear();
-  assignToken = null;
-  comboCapture.stop();
-  mapping = loadMapping(adapter, items());
-  updateWebChrome();
-  renderMapping();
+function renderDestSelect() {
+  destSelect.textContent = "";
+  const sheetOpt = document.createElement("option");
+  sheetOpt.value = SHEET_ADAPTER_ID;
+  sheetOpt.textContent = "Hoja de texto";
+  destSelect.appendChild(sheetOpt);
+  savedUrls.forEach((entry) => {
+    const opt = document.createElement("option");
+    opt.value = URL_DEST_PREFIX + entry.id;
+    opt.textContent = entry.name || hostnameOfUrl(entry.url) || entry.url;
+    destSelect.appendChild(opt);
+  });
+  const boxingOpt = document.createElement("option");
+  boxingOpt.value = ACTIVE_ADAPTER_ID;
+  boxingOpt.textContent = "Boxing Fury";
+  destSelect.appendChild(boxingOpt);
+  destSelect.value = destinationId;
+}
+function renderProfileSelects() {
+  profiles = loadProfiles();
+  destProfiles = loadDestProfiles();
+  activeProfile = activeProfileFor(destinationId, profiles, destProfiles);
+  const activeId = activeProfile ? activeProfile.id : "";
+  [profileSelect, profileSelectTop].forEach((sel) => {
+    sel.textContent = "";
+    profiles.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.name;
+      sel.appendChild(opt);
+    });
+    if (activeId) sel.value = activeId;
+  });
+  profileNameInput.value = activeProfile ? activeProfile.name : "";
+  const delBtn = document.getElementById("profile-delete");
+  if (delBtn) delBtn.disabled = profiles.length <= 1;
+}
+function renderSavedUrls() {
+  urlListEl.textContent = "";
+  savedUrls.forEach((entry) => {
+    const row = document.createElement("div");
+    row.className = "saved-url";
+    row.dataset.id = entry.id;
+    const label = document.createElement("span");
+    label.className = "saved-url-label";
+    label.textContent = (entry.name || hostnameOfUrl(entry.url) || entry.url) + " — " + entry.url;
+    row.appendChild(label);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "Eliminar";
+    del.addEventListener("click", () => removeSavedUrl(entry.id));
+    row.appendChild(del);
+    urlListEl.appendChild(row);
+  });
+}
+function updateChrome() {
+  const web = isWebAdapter(adapter);
+  const sheet = destinationId === SHEET_ADAPTER_ID;
+  sheetWrap.hidden = !sheet;
+  webWrap.hidden = !web;
+  gameContent.hidden = web || sheet;
+  document.getElementById("game").classList.toggle("web", web);
+  if (!web) showWebAlert("");
+  destSelect.value = destinationId;
 }
 function isNative() {
   return isNativeBridge();
@@ -389,34 +485,170 @@ function postNativeRect() {
 function postNativeClose() {
   return nativePost(undefined, { type: "close" });
 }
-function openWeb(rawUrl) {
-  const normalized = normalizeUrl(rawUrl);
-  if (!normalized) {
-    showWebAlert(WEB_ALERT_EMPTY);
-    statusEl.textContent = WEB_ALERT_EMPTY;
-    return false;
+function setDestination(nextId) {
+  const next = validateDestination(nextId);
+  if (next === destinationId) {
+    updateChrome();
+    return true;
   }
-  webUrl = normalized;
-  localStorage.setItem(WEB_URL_KEY, webUrl);
-  webUrlInput.value = webUrl;
-  const next = makeWebAdapter(webUrl);
-  setAdapter(next);
-  if (isNative()) {
-    postNativeOpen(webUrl);
-    showWebAlert("");
-  } else {
-    webFrame.src = webUrl;
-  }
-  return true;
-}
-function closeWeb() {
-  if (isNative() && isWebAdapter(adapter)) postNativeClose();
-  if (!isNative()) {
+  const wasWeb = isWebAdapter(adapter);
+  dispatcher.releaseAll(adapter);
+  if (wasWeb && isNative()) postNativeClose();
+  if (!isNative() && wasWeb) {
     webFrame.removeAttribute("src");
     webFrame.src = "about:blank";
   }
-  setAdapter(getAdapter(ACTIVE_ADAPTER_ID));
+  destinationId = next;
+  saveDestination(destinationId);
+  adapter = adapterForDestination(destinationId);
+  activeTokens.clear();
+  holdRef.clear();
+  assignToken = null;
+  comboCapture.stop();
+  mapping = loadActiveMapping();
+  updateChrome();
+  renderProfileSelects();
+  renderMapping();
+  if (isWebAdapter(adapter)) {
+    const entry = savedUrlById(savedUrls, adapter.id.slice(URL_DEST_PREFIX.length));
+    const url = entry ? entry.url : adapter.url;
+    if (isNative()) {
+      postNativeOpen(url);
+      showWebAlert("");
+    } else {
+      showWebAlert("");
+      webFrame.src = url;
+    }
+  } else {
+    showWebAlert("");
+  }
+  return true;
 }
+function addSavedUrl() {
+  const rawName = (urlNameInput.value || "").trim().slice(0, 40);
+  const normalized = normalizeUrl(urlInput.value);
+  if (!normalized) {
+    statusEl.textContent = WEB_ALERT_EMPTY;
+    showWebAlert(WEB_ALERT_EMPTY);
+    return false;
+  }
+  let existing = savedUrls.find((u) => u.url === normalized);
+  if (existing) {
+    urlNameInput.value = "";
+    urlInput.value = "";
+    setDestination(URL_DEST_PREFIX + existing.id);
+    return true;
+  }
+  const name = rawName || hostnameOfUrl(normalized) || normalized;
+  const entry = { id: "u-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, url: normalized };
+  savedUrls.push(entry);
+  const first = profiles[0] || null;
+  if (first) destProfiles[URL_DEST_PREFIX + entry.id] = first.id;
+  saveSavedUrls(savedUrls);
+  saveDestProfiles(destProfiles);
+  urlNameInput.value = "";
+  urlInput.value = "";
+  renderSavedUrls();
+  renderDestSelect();
+  setDestination(URL_DEST_PREFIX + entry.id);
+  statusEl.textContent = "URL guardada";
+  return true;
+}
+function removeSavedUrl(id) {
+  const destId = URL_DEST_PREFIX + id;
+  savedUrls = savedUrls.filter((u) => u.id !== id);
+  delete destProfiles[destId];
+  saveSavedUrls(savedUrls);
+  saveDestProfiles(destProfiles);
+  renderSavedUrls();
+  renderDestSelect();
+  if (destinationId === destId) setDestination(SHEET_ADAPTER_ID);
+  statusEl.textContent = "URL eliminada";
+}
+document.getElementById("url-add").addEventListener("click", addSavedUrl);
+urlInput.addEventListener("keydown", (e) => {
+  if (e.code === "Enter") addSavedUrl();
+});
+destSelect.addEventListener("change", () => setDestination(destSelect.value));
+function chooseProfile(selectedId) {
+  if (!selectedId) return;
+  setActiveProfileFor(destinationId, selectedId);
+  destProfiles = loadDestProfiles();
+  profiles = loadProfiles();
+  mapping = loadActiveMapping();
+  renderProfileSelects();
+  renderMapping();
+}
+profileSelect.addEventListener("change", () => chooseProfile(profileSelect.value));
+profileSelectTop.addEventListener("change", () => chooseProfile(profileSelectTop.value));
+document.getElementById("profile-new").addEventListener("click", () => {
+  profiles = loadProfiles();
+  destProfiles = loadDestProfiles();
+  let n = profiles.length + 1;
+  let name = "Perfil " + n;
+  while (profiles.some((p) => p.name === name)) {
+    n += 1;
+    name = "Perfil " + n;
+  }
+  const base = activeProfile ? activeProfile.mapping : mapping;
+  const entry = { id: "pf-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, mapping: JSON.parse(JSON.stringify(base || {})) };
+  profiles.push(entry);
+  destProfiles[destinationId] = entry.id;
+  saveProfiles(profiles);
+  saveDestProfiles(destProfiles);
+  mapping = loadActiveMapping();
+  renderProfileSelects();
+  renderMapping();
+});
+document.getElementById("profile-duplicate").addEventListener("click", () => {
+  if (!activeProfile) return;
+  profiles = loadProfiles();
+  destProfiles = loadDestProfiles();
+  let name = activeProfile.name + " copia";
+  let n = 2;
+  while (profiles.some((p) => p.name === name)) {
+    name = activeProfile.name + " copia " + n;
+    n += 1;
+  }
+  const entry = { id: "pf-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, mapping: JSON.parse(JSON.stringify(activeProfile.mapping || {})) };
+  profiles.push(entry);
+  destProfiles[destinationId] = entry.id;
+  saveProfiles(profiles);
+  saveDestProfiles(destProfiles);
+  mapping = loadActiveMapping();
+  renderProfileSelects();
+  renderMapping();
+});
+document.getElementById("profile-rename").addEventListener("click", () => {
+  const name = (profileNameInput.value || "").trim().slice(0, 40);
+  if (!name || !activeProfile) return;
+  profiles = loadProfiles();
+  const found = profileById(profiles, activeProfile.id);
+  if (!found) return;
+  found.name = name;
+  saveProfiles(profiles);
+  renderProfileSelects();
+  renderMapping();
+});
+profileNameInput.addEventListener("keydown", (e) => {
+  if (e.code === "Enter") document.getElementById("profile-rename").click();
+});
+document.getElementById("profile-delete").addEventListener("click", () => {
+  profiles = loadProfiles();
+  if (profiles.length <= 1 || !activeProfile) return;
+  const removeId = activeProfile.id;
+  profiles = profiles.filter((p) => p.id !== removeId);
+  destProfiles = loadDestProfiles();
+  const fallback = profiles[0];
+  Object.keys(destProfiles).forEach((k) => {
+    if (destProfiles[k] === removeId) destProfiles[k] = fallback.id;
+  });
+  saveProfiles(profiles);
+  saveDestProfiles(destProfiles);
+  mapping = loadActiveMapping();
+  renderProfileSelects();
+  renderMapping();
+});
 window.addEventListener("resize", () => {
   if (isNative() && isWebAdapter(adapter)) postNativeRect();
 });
@@ -429,17 +661,6 @@ if (typeof ResizeObserver !== "undefined") {
   });
   nativeObserver.observe(webWrap);
 }
-tabBoxing.addEventListener("click", () => { if (isWebAdapter(adapter)) closeWeb(); });
-tabWeb.addEventListener("click", () => {
-  const url = webUrlInput.value.trim();
-  if (url) openWeb(url);
-  else webUrlInput.focus();
-});
-webGoBtn.addEventListener("click", () => openWeb(webUrlInput.value));
-webUrlInput.addEventListener("keydown", (e) => {
-  if (e.code === "Enter") openWeb(webUrlInput.value);
-});
-webCloseBtn.addEventListener("click", () => closeWeb());
 webFrame.addEventListener("load", () => {
   if (isNative()) return;
   if (!isWebAdapter(adapter)) return;
@@ -458,13 +679,42 @@ function syncHolds() {
   const codes = new Set();
   desired.forEach((_, code) => codes.add(code));
   holdRef.forEach((_, code) => codes.add(code));
+  const toDown = [];
+  const toUp = [];
   codes.forEach((code) => {
     const next = desired.get(code) || 0;
     const prev = holdRef.get(code) || 0;
-    if (next > 0 && prev === 0) dispatcher.keyDown(adapter, { keys: [code], mode: TRIGGER.HOLD });
-    else if (next === 0 && prev > 0) dispatcher.keyUp(adapter, { keys: [code], mode: TRIGGER.HOLD });
-    if (next > 0) holdRef.set(code, next);
-    else holdRef.delete(code);
+    if (next > 0 && prev === 0) toDown.push(code);
+    else if (next === 0 && prev > 0) toUp.push(code);
+  });
+  const orderOf = (code) => {
+    const i = MODIFIER_ORDER.indexOf(code);
+    return i >= 0 ? i : MODIFIER_ORDER.length;
+  };
+  toDown.sort((a, b) => {
+    const am = isModifierCode(a) ? 0 : 1;
+    const bm = isModifierCode(b) ? 0 : 1;
+    if (am !== bm) return am - bm;
+    if (am === 0) return orderOf(a) - orderOf(b);
+    return 0;
+  });
+  toUp.sort((a, b) => {
+    const am = isModifierCode(a) ? 1 : 0;
+    const bm = isModifierCode(b) ? 1 : 0;
+    if (am !== bm) return am - bm;
+    if (am === 1) return orderOf(b) - orderOf(a);
+    return 0;
+  });
+  toDown.forEach((code) => {
+    dispatcher.keyDown(adapter, { keys: [code], mode: TRIGGER.HOLD });
+    holdRef.set(code, desired.get(code) || 1);
+  });
+  holdRef.forEach((_, code) => {
+    if (toDown.indexOf(code) < 0 && desired.has(code)) holdRef.set(code, desired.get(code));
+  });
+  toUp.forEach((code) => {
+    dispatcher.keyUp(adapter, { keys: [code], mode: TRIGGER.HOLD });
+    holdRef.delete(code);
   });
 }
 function triggerable() {
@@ -484,6 +734,13 @@ engine.on("rep", (r) => {
   const combo = comboFor(mapping, "movement:" + r.movement);
   if (combo) dispatcher.pulse(adapter, combo);
 });
+const sheet = createSheet({
+  wrap: sheetWrap,
+  textEl: sheetText,
+  heldEl: sheetHeld,
+  clearBtn: sheetClear,
+  isActive: () => destinationId === SHEET_ADAPTER_ID && !sheetWrap.hidden,
+});
 function ghostTarget(frame) {
   if (!frame || engine.calibrating()) return null;
   if (selectedPoseId && poseById(selectedPoseId)) return selectedPoseId;
@@ -501,6 +758,17 @@ function ghostTarget(frame) {
   if (frame.best && frame.best.id) return frame.best.id;
   return null;
 }
+function renderDetail() {
+  detailBtn.setAttribute("aria-pressed", detailOn ? "true" : "false");
+}
+detailBtn.addEventListener("click", () => {
+  detailOn = !detailOn;
+  try {
+    localStorage.setItem(DETAIL_KEY, detailOn ? DETAIL_ON : DETAIL_OFF);
+  } catch (e) {}
+  renderDetail();
+  if (lastFrame) overlay.draw(lastFrame);
+});
 const overlay = createCameraOverlay({
   canvas,
   stage,
@@ -509,6 +777,7 @@ const overlay = createCameraOverlay({
   getPoseById: poseById,
   getTargetPoseId: ghostTarget,
   isCalibrating: () => engine.calibrating(),
+  isDetail: () => detailOn,
 });
 function resizeCanvas() {
   overlay.resize();
@@ -650,6 +919,7 @@ poseSaveBtn.addEventListener("click", () => {
   captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
   engine.cancelCapture();
   syncLibraryToEngine();
+  mapping = validateMapping(activeProfile ? activeProfile.mapping : null, adapter, new Set(items().map((i) => i.token)));
   renderMapping();
   renderCustomPoses();
 });
@@ -726,7 +996,7 @@ function renderCustomPoses() {
       library = mergeLibrary(DEFAULT_POSES, stored);
       if (selectedPoseId === pose.id) selectedPoseId = null;
       removeCombo(mapping, TOKEN_POSE + pose.id);
-      saveMapping(adapter, mapping);
+      persistMapping();
       syncLibraryToEngine();
       renderMapping();
       renderCustomPoses();
@@ -777,27 +1047,61 @@ window.PoseBoxing = {
   get adapter() {
     return adapter.id;
   },
+  destination: () => destinationId,
+  setDestination: (id) => setDestination(id),
+  destinations: () => {
+    const list = [SHEET_ADAPTER_ID, ACTIVE_ADAPTER_ID];
+    savedUrls.forEach((u) => list.push(URL_DEST_PREFIX + u.id));
+    return list;
+  },
+  activeProfile: () => activeProfile ? activeProfile.id : null,
+  profiles: () => profiles.map((p) => p.id),
+  profileName: () => activeProfile ? activeProfile.name : "",
+  savedUrls: () => JSON.parse(JSON.stringify(savedUrls)),
   engine,
   feed: (result, t, w, h) => engine.feed(result, t, w, h),
   mapping: () => JSON.parse(JSON.stringify(mapping)),
   items: () => items().map((i) => i.token),
   speed: () => speed,
+  detail: () => detailOn,
   customPoses: () => customPosesOf(stored, DEFAULT_POSES).map((p) => p.id),
   selected: () => selectedPoseId,
-  webUrl: () => webUrl || "",
-  setAdapter: (id) => (id === ACTIVE_ADAPTER_ID ? closeWeb() : openWebSync(id)),
+  webUrl: () => {
+    if (!isWebAdapter(adapter)) return "";
+    const entry = savedUrlById(savedUrls, adapter.id.slice(URL_DEST_PREFIX.length));
+    return entry ? entry.url : adapter.url || "";
+  },
+  setAdapter: (id) => {
+    if (id === ACTIVE_ADAPTER_ID) return setDestination(ACTIVE_ADAPTER_ID);
+    if (typeof id === "string" && id.indexOf(URL_DEST_PREFIX) === 0) return setDestination(id);
+    if (typeof id === "string" && id.indexOf("http") === 0) {
+      const origin = originOfUrl(id);
+      const found = savedUrls.find((u) => originOfUrl(u.url) === origin);
+      if (found) return setDestination(URL_DEST_PREFIX + found.id);
+    }
+    return false;
+  },
   startCapture,
+  sheetText: () => (sheetText ? sheetText.textContent : ""),
+  sheetHeld: () => (sheetHeld ? sheetHeld.textContent : ""),
+  clearSheet: () => sheet.clear(),
 };
-function openWebSync(origin) {
-  if (!origin) return false;
-  const url = origin.indexOf("http") === 0 ? origin : webUrl;
-  return openWeb(url || origin);
-}
 versionEl.textContent = GAME_VERSION;
-webUrlInput.value = webUrl || "";
 applyCollapse();
-updateWebChrome();
+renderDestSelect();
+renderProfileSelects();
+renderSavedUrls();
+updateChrome();
+if (isWebAdapter(adapter)) {
+  const entry = savedUrlById(savedUrls, adapter.id.slice(URL_DEST_PREFIX.length));
+  const url = entry ? entry.url : adapter.url;
+  if (url) {
+    if (isNative()) postNativeOpen(url);
+    else webFrame.src = url;
+  }
+}
 renderMapping();
 renderCustomPoses();
+renderDetail();
 applySpeed();
 resizeCanvas();

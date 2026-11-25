@@ -1,4 +1,4 @@
-import { keyForCode, normalizeCombo } from "./keys.js?v=1.3.0";
+import { keyForCode, normalizeCombo } from "./keys.js?v=1.4.0";
 export const TARGET = Object.freeze({ DOCUMENT: "document", IFRAME: "iframe" });
 export const TRIGGER = Object.freeze({ PRESS: "press", HOLD: "hold" });
 export const NATIVE_HANDLER = "poseBoxing";
@@ -32,10 +32,41 @@ export function keyCodeForCode(code) {
   if (typeof code === "string" && /^Digit[0-9]$/.test(code)) return code.charCodeAt(5);
   return 0;
 }
+export function isModifierCode(code) {
+  return typeof code === "string" && /^(Shift|Control|Alt|Meta)/.test(code);
+}
+export const MODIFIER_ORDER = Object.freeze(["ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ShiftLeft", "ShiftRight"]);
+export function splitCombo(keys) {
+  const list = normalizeCombo(keys);
+  const present = new Set(list);
+  const modifiers = MODIFIER_ORDER.filter((c) => present.has(c));
+  const principals = list.filter((c) => !isModifierCode(c));
+  return { modifiers, principals };
+}
+export function modifiersOf(keys) {
+  const list = Array.isArray(keys) ? keys : [];
+  const has = (re) => list.some((c) => re.test(c));
+  return { shiftKey: has(/^Shift/), ctrlKey: has(/^Control/), altKey: has(/^Alt/), metaKey: has(/^Meta/) };
+}
+export function effectiveKey(code, mods) {
+  const shift = !!(mods && mods.shiftKey);
+  if (typeof code === "string" && /^Key[A-Z]$/.test(code)) return shift ? code.slice(3) : code.slice(3).toLowerCase();
+  return keyForCode(code);
+}
 export const PULSE_MS = 90;
 export const ACTIVE_ADAPTER_ID = "boxing-fury";
+export const SHEET_ADAPTER_ID = "sheet";
 export const WEB_ADAPTER_PREFIX = "web:";
+export const URL_DEST_PREFIX = "url:";
 export const WEB_URL_KEY = "pose-boxing.web-url";
+export const BOXING_DEFAULTS = Object.freeze({
+  "pose:p-flexion-arriba": Object.freeze({ keys: Object.freeze(["KeyW"]), mode: TRIGGER.PRESS }),
+  "movement:m-flexion-completa": Object.freeze({ keys: Object.freeze(["KeyW"]), mode: TRIGGER.PRESS }),
+  "pose:p-flexion-abajo": Object.freeze({ keys: Object.freeze(["Space"]), mode: TRIGGER.HOLD }),
+  "pose:p-dominada-abajo": Object.freeze({ keys: Object.freeze(["KeyA"]), mode: TRIGGER.HOLD }),
+  "pose:p-dominada-arriba": Object.freeze({ keys: Object.freeze(["KeyD"]), mode: TRIGGER.HOLD }),
+  "movement:m-dominada": Object.freeze({ keys: Object.freeze(["KeyS"]), mode: TRIGGER.PRESS }),
+});
 export const ADAPTERS = Object.freeze([
   Object.freeze({
     id: ACTIVE_ADAPTER_ID,
@@ -49,17 +80,15 @@ export const ADAPTERS = Object.freeze([
       Object.freeze({ id: "moveLeft", name: "Mover a la izquierda", code: "KeyA", trigger: TRIGGER.HOLD }),
       Object.freeze({ id: "moveRight", name: "Mover a la derecha", code: "KeyD", trigger: TRIGGER.HOLD }),
     ]),
-    defaultCombos: Object.freeze({
-      "pose:p-puno-izquierdo": Object.freeze({ keys: Object.freeze(["KeyW"]), mode: TRIGGER.PRESS }),
-      "pose:p-puno-derecho": Object.freeze({ keys: Object.freeze(["KeyW"]), mode: TRIGGER.PRESS }),
-      "pose:p-guardia-izquierda": Object.freeze({ keys: Object.freeze(["Space"]), mode: TRIGGER.HOLD }),
-      "pose:p-guardia-derecha": Object.freeze({ keys: Object.freeze(["Space"]), mode: TRIGGER.HOLD }),
-      "pose:p-defensa": Object.freeze({ keys: Object.freeze(["Space"]), mode: TRIGGER.HOLD }),
-      "pose:p-mano-derecha-t": Object.freeze({ keys: Object.freeze(["KeyA"]), mode: TRIGGER.HOLD }),
-      "pose:p-esquiva-izquierda": Object.freeze({ keys: Object.freeze(["KeyA"]), mode: TRIGGER.HOLD }),
-      "pose:p-mano-izquierda-t": Object.freeze({ keys: Object.freeze(["KeyD"]), mode: TRIGGER.HOLD }),
-      "pose:p-esquiva-derecha": Object.freeze({ keys: Object.freeze(["KeyD"]), mode: TRIGGER.HOLD }),
-    }),
+    defaultCombos: BOXING_DEFAULTS,
+  }),
+  Object.freeze({
+    id: SHEET_ADAPTER_ID,
+    kind: "sheet",
+    name: "Hoja de texto",
+    target: TARGET.DOCUMENT,
+    actions: Object.freeze([]),
+    defaultCombos: BOXING_DEFAULTS,
   }),
 ]);
 export function originOfUrl(url) {
@@ -88,13 +117,21 @@ export function normalizeUrl(url) {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   return parsed.href;
 }
+export function hostnameOfUrl(url) {
+  if (typeof url !== "string") return "";
+  try {
+    return new URL(url.trim()).hostname;
+  } catch (e) {
+    return "";
+  }
+}
 export function adapterIdForUrl(url) {
   const origin = originOfUrl(url);
   return origin ? WEB_ADAPTER_PREFIX + origin : null;
 }
-export function makeWebAdapter(url) {
+export function makeWebAdapter(url, idOverride) {
   const origin = originOfUrl(url);
-  const id = origin ? WEB_ADAPTER_PREFIX + origin : WEB_ADAPTER_PREFIX + "sin-origen";
+  const id = idOverride || (origin ? WEB_ADAPTER_PREFIX + origin : WEB_ADAPTER_PREFIX + "sin-origen");
   return Object.freeze({
     id,
     kind: "web",
@@ -110,10 +147,13 @@ export function getAdapter(id) {
   const found = ADAPTERS.find((a) => a.id === id);
   if (found) return found;
   if (typeof id === "string" && id.indexOf(WEB_ADAPTER_PREFIX) === 0) return makeWebAdapter(id.slice(WEB_ADAPTER_PREFIX.length));
-  return ADAPTERS[0];
+  return ADAPTERS[1];
 }
 export function isWebAdapter(adapter) {
   return !!adapter && adapter.kind === "web";
+}
+export function isSheetAdapter(adapter) {
+  return !!adapter && adapter.kind === "sheet";
 }
 export function isHoldCombo(combo) {
   return !!combo && combo.mode === TRIGGER.HOLD;
@@ -153,14 +193,11 @@ export function isIframeReachable(frame) {
     return false;
   }
 }
-export function dispatchKeyEvent(target, type, code) {
+export function dispatchKeyEvent(target, type, code, mods) {
   if (!target || typeof target.dispatchEvent !== "function") return false;
-  target.dispatchEvent(new KeyboardEvent(type, { code, key: keyForCode(code), bubbles: true, cancelable: true }));
+  const m = mods || { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
+  target.dispatchEvent(new KeyboardEvent(type, { code, key: effectiveKey(code, m), bubbles: true, cancelable: true, shiftKey: !!m.shiftKey, ctrlKey: !!m.ctrlKey, altKey: !!m.altKey, metaKey: !!m.metaKey }));
   return true;
-}
-function modifiersOf(keys) {
-  const has = (re) => keys.some((c) => re.test(c));
-  return { shiftKey: has(/^Shift/), ctrlKey: has(/^Control/), altKey: has(/^Alt/), metaKey: has(/^Meta/) };
 }
 export function createComboDispatcher(options) {
   const opts = Object.assign({ getFrame: null, onUnreachable: null }, options || {});
@@ -172,18 +209,18 @@ export function createComboDispatcher(options) {
     const prefix = adapter.id + ":";
     return Array.from(held).filter((key) => key.indexOf(prefix) === 0).map((key) => key.slice(prefix.length));
   }
-  function nativeDown(adapter, clean, code) {
+  function nativeDown(adapter, clean, code, modsForEvent) {
     const key = adapter.id + ":" + code;
     if (held.has(key)) return false;
     held.add(key);
-    const mods = modifiersOf(heldCodes(adapter));
-    return nativePost(undefined, { type: "key", phase: "down", key: keyForCode(code), code, keyCode: keyCodeForCode(code), shiftKey: mods.shiftKey, ctrlKey: mods.ctrlKey, altKey: mods.altKey, metaKey: mods.metaKey });
+    const mods = modsForEvent || modifiersOf(heldCodes(adapter));
+    return nativePost(undefined, { type: "key", phase: "down", key: effectiveKey(code, mods), code, keyCode: keyCodeForCode(code), shiftKey: !!mods.shiftKey, ctrlKey: !!mods.ctrlKey, altKey: !!mods.altKey, metaKey: !!mods.metaKey });
   }
-  function nativeUp(adapter, clean, code) {
+  function nativeUp(adapter, clean, code, modsForEvent) {
     const key = adapter.id + ":" + code;
     if (!held.delete(key)) return false;
-    const mods = modifiersOf(heldCodes(adapter).concat([code]));
-    return nativePost(undefined, { type: "key", phase: "up", key: keyForCode(code), code, keyCode: keyCodeForCode(code), shiftKey: mods.shiftKey, ctrlKey: mods.ctrlKey, altKey: mods.altKey, metaKey: mods.metaKey });
+    const mods = modsForEvent || modifiersOf(heldCodes(adapter).concat([code]));
+    return nativePost(undefined, { type: "key", phase: "up", key: effectiveKey(code, mods), code, keyCode: keyCodeForCode(code), shiftKey: !!mods.shiftKey, ctrlKey: !!mods.ctrlKey, altKey: !!mods.altKey, metaKey: !!mods.metaKey });
   }
   function targetFor(adapter) {
     return resolveComboTarget(adapter, opts.getFrame);
@@ -199,81 +236,164 @@ export function createComboDispatcher(options) {
     }
     return true;
   }
-  function keyDown(adapter, combo) {
-    const clean = cloneCombo(combo);
-    if (!clean) return;
+  function orderedDown(adapter, clean) {
+    const parts = splitCombo(clean.keys);
+    const down = [];
+    parts.modifiers.forEach((code) => down.push(code));
+    parts.principals.forEach((code) => down.push(code));
+    const out = [];
     if (isWebAdapter(adapter) && native()) {
-      let changed = false;
-      clean.keys.forEach((code) => { if (nativeDown(adapter, clean, code)) changed = true; });
-      return changed;
+      const sent = [];
+      down.forEach((code) => {
+        let mods;
+        if (isModifierCode(code)) {
+          sent.push(code);
+          mods = modifiersOf(sent.concat(heldCodes(adapter)));
+        } else {
+          mods = modifiersOf(clean.keys.concat(heldCodes(adapter)));
+        }
+        if (nativeDown(adapter, clean, code, mods)) out.push(code);
+      });
+      return out;
     }
-    if (!reachable(adapter)) return;
     const target = targetFor(adapter);
-    if (!target) return;
-    let changed = false;
-    clean.keys.forEach((code) => {
+    if (!target) return out;
+    const sent = [];
+    down.forEach((code) => {
       const key = adapter.id + ":" + code;
       if (held.has(key)) return;
-      if (!dispatchKeyEvent(target, "keydown", code)) return;
+      let mods;
+      if (isModifierCode(code)) {
+        sent.push(code);
+        mods = modifiersOf(sent.concat(heldCodes(adapter)));
+      } else {
+        mods = modifiersOf(clean.keys.concat(heldCodes(adapter)));
+      }
+      if (!dispatchKeyEvent(target, "keydown", code, mods)) return;
       held.add(key);
-      changed = true;
+      out.push(code);
     });
-    return changed;
+    return out;
+  }
+  function orderedUp(adapter, clean) {
+    const parts = splitCombo(clean.keys);
+    const up = [];
+    parts.principals.forEach((code) => up.push(code));
+    parts.modifiers.slice().reverse().forEach((code) => up.push(code));
+    const out = [];
+    if (isWebAdapter(adapter) && native()) {
+      up.forEach((code) => {
+        let mods;
+        if (isModifierCode(code)) {
+          const remaining = heldCodes(adapter).filter((c) => c !== code);
+          mods = modifiersOf(remaining.concat(clean.keys.filter((c) => isModifierCode(c) && c !== code)));
+        } else {
+          mods = modifiersOf(clean.keys.concat(heldCodes(adapter)));
+        }
+        if (nativeUp(adapter, clean, code, mods)) out.push(code);
+      });
+      return out;
+    }
+    const target = targetFor(adapter);
+    up.forEach((code) => {
+      const key = adapter.id + ":" + code;
+      if (!held.delete(key)) return;
+      let mods;
+      if (isModifierCode(code)) {
+        const remaining = heldCodes(adapter);
+        mods = modifiersOf(remaining.concat(clean.keys.filter((c) => isModifierCode(c) && c !== code)));
+      } else {
+        mods = modifiersOf(clean.keys.concat(heldCodes(adapter)));
+      }
+      if (target) dispatchKeyEvent(target, "keyup", code, mods);
+      out.push(code);
+    });
+    return out;
+  }
+  function keyDown(adapter, combo) {
+    const clean = cloneCombo(combo);
+    if (!clean) return false;
+    if (isWebAdapter(adapter) && native()) return orderedDown(adapter, clean).length > 0;
+    if (!reachable(adapter)) return false;
+    if (!targetFor(adapter)) return false;
+    return orderedDown(adapter, clean).length > 0;
   }
   function keyUp(adapter, combo) {
     const clean = cloneCombo(combo);
-    if (!clean) return;
-    if (isWebAdapter(adapter) && native()) {
-      let changed = false;
-      clean.keys.forEach((code) => { if (nativeUp(adapter, clean, code)) changed = true; });
-      return changed;
-    }
-    const target = targetFor(adapter);
-    let changed = false;
-    clean.keys.forEach((code) => {
-      const key = adapter.id + ":" + code;
-      if (!held.delete(key)) return;
-      if (target) dispatchKeyEvent(target, "keyup", code);
-      changed = true;
-    });
-    return changed;
+    if (!clean) return false;
+    return orderedUp(adapter, clean).length > 0;
   }
   function pulse(adapter, combo) {
     const clean = cloneCombo(combo);
     if (!clean) return;
     if (isWebAdapter(adapter) && native()) {
-      clean.keys.forEach((code) => nativeDown(adapter, clean, code));
-      const codes = clean.keys.slice();
+      orderedDown(adapter, clean);
+      const upClean = cloneCombo(clean);
       window.setTimeout(() => {
-        codes.forEach((code) => { if (held.has(adapter.id + ":" + code)) nativeUp(adapter, clean, code); });
+        if (heldCodes(adapter).some((c) => upClean.keys.indexOf(c) >= 0)) orderedUp(adapter, upClean);
       }, PULSE_MS);
       return;
     }
     if (!reachable(adapter)) return;
     const target = targetFor(adapter);
     if (!target) return;
-    clean.keys.forEach((code) => dispatchKeyEvent(target, "keydown", code));
-    const codes = clean.keys.slice();
+    orderedDown(adapter, clean);
+    const upClean = cloneCombo(clean);
     window.setTimeout(() => {
       const later = targetFor(adapter);
       if (!later) return;
-      codes.forEach((code) => dispatchKeyEvent(later, "keyup", code));
+      const parts = splitCombo(upClean.keys);
+      const up = [];
+      parts.principals.forEach((code) => up.push(code));
+      parts.modifiers.slice().reverse().forEach((code) => up.push(code));
+      up.forEach((code) => {
+        const key = adapter.id + ":" + code;
+        if (!held.has(key)) return;
+        held.delete(key);
+        let mods;
+        if (isModifierCode(code)) {
+          const remaining = heldCodes(adapter);
+          mods = modifiersOf(remaining.concat(upClean.keys.filter((c) => isModifierCode(c) && c !== code)));
+        } else {
+          mods = modifiersOf(upClean.keys.concat(heldCodes(adapter)));
+        }
+        dispatchKeyEvent(later, "keyup", code, mods);
+      });
     }, PULSE_MS);
   }
   function releaseAll(adapter) {
     if (!adapter) return;
-    if (isWebAdapter(adapter) && native()) {
-      const prefix = adapter.id + ":";
-      const codes = Array.from(held).filter((key) => key.indexOf(prefix) === 0).map((key) => key.slice(prefix.length));
-      codes.forEach((code) => nativeUp(adapter, { keys: codes }, code));
-      return;
-    }
     const prefix = adapter.id + ":";
     const codes = Array.from(held).filter((key) => key.indexOf(prefix) === 0).map((key) => key.slice(prefix.length));
-    codes.forEach((code) => {
+    if (!codes.length) return;
+    const parts = splitCombo(codes);
+    const order = [];
+    parts.principals.forEach((code) => order.push(code));
+    parts.modifiers.slice().reverse().forEach((code) => order.push(code));
+    const clean = { keys: codes };
+    if (isWebAdapter(adapter) && native()) {
+      order.forEach((code) => {
+        let mods;
+        if (isModifierCode(code)) {
+          const remaining = heldCodes(adapter).filter((c) => c !== code);
+          mods = modifiersOf(remaining);
+        } else {
+          mods = modifiersOf(codes.concat(heldCodes(adapter)));
+        }
+        nativeUp(adapter, clean, code, mods);
+      });
+      return;
+    }
+    const target = targetFor(adapter);
+    order.forEach((code) => {
       held.delete(prefix + code);
-      const target = targetFor(adapter);
-      if (target) dispatchKeyEvent(target, "keyup", code);
+      let mods;
+      if (isModifierCode(code)) {
+        mods = modifiersOf(heldCodes(adapter));
+      } else {
+        mods = modifiersOf(codes.concat(heldCodes(adapter)));
+      }
+      if (target) dispatchKeyEvent(target, "keyup", code, mods);
     });
   }
   function heldCount() {

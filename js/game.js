@@ -55,7 +55,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0a1a);
 scene.fog = new THREE.Fog(0x0a0a1a, 15, 30);
 
-const stage = document.getElementById('game');
+const stage = document.getElementById('game-stage');
 const camera = new THREE.PerspectiveCamera(50, stage.clientWidth / stage.clientHeight, 0.1, 50);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(stage.clientWidth, stage.clientHeight);

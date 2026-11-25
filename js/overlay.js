@@ -1,4 +1,4 @@
-import { CONNECTIONS, LANDMARK, PREVIEW_JOINTS } from "../vendor/pose-engine/index.js?v=0.6.1";
+import { CONNECTIONS, LANDMARK, PREVIEW_JOINTS, jointAngles, targetJointAngles, angleWithin, drawAngleArcs, drawVelocitySkeleton, depthIndicators, drawDepthIndicators, coincidenceFromBad, drawMatchJoints, drawMatchPercent } from "../vendor/pose-engine/index.js?v=0.7.2";
 
 export const JOINT_RADIUS_PX = 4;
 export const BONE_WIDTH_PX = 4;
@@ -29,6 +29,19 @@ export const HALF = 2;
 export const DASH_ON_PX = 8;
 export const DASH_OFF_PX = 5;
 export const LEFT_PREFIX = "left_";
+export const DETAIL_ARC_PX = 16;
+export const DETAIL_FONT_PX = 11;
+export const DETAIL_MAX_BONE_PX = 10;
+export const DETAIL_MAX_SPEED = 360;
+export const DETAIL_TOL_DEG = 30;
+export const DETAIL_DEPTH_BASE_PX = 4;
+export const DETAIL_DEPTH_GROW_PX = 10;
+export const DETAIL_MATCH_PX = 6;
+export const DETAIL_PCT_PX = 13;
+export const DETAIL_PCT_PAD_PX = 12;
+export const DETAIL_KEY = "pose-boxing.detail";
+export const DETAIL_ON = "1";
+export const DETAIL_OFF = "0";
 
 export const T_GUIDE = Object.freeze({
   nose: [0.5, 0.09],
@@ -308,13 +321,24 @@ export function createCameraOverlay(options) {
 
   function drawGhost(frame, box, px) {
     const id = o.getTargetPoseId ? o.getTargetPoseId(frame) : null;
-    if (!id) return;
+    if (!id) return null;
     const pose = o.getPoseById ? o.getPoseById(id) : null;
-    if (!pose) return;
+    if (!pose) return null;
     const mapped = ghostMapped(pose.pts, frame.landmarks, frame.mirrored);
-    if (!mapped) return;
+    if (!mapped) return null;
     const h = Math.max(box.h, 1);
     const tol = GHOST_TOL_RATIO * h;
+    const bad = new Array(mapped.length).fill(false);
+    mapped.forEach((g, i) => {
+      if (!g) return;
+      const name = PREVIEW_JOINTS[i];
+      const player = frame.landmarks && frame.landmarks[LANDMARK[name]];
+      if (player && visibilityOf(player) >= MIN_JOINT_VISIBILITY && isFinite(player.x) && isFinite(player.y)) {
+        const P = px(player);
+        const G = px(g);
+        bad[i] = Math.hypot(P.x - G.x, P.y - G.y) > tol;
+      }
+    });
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineWidth = GHOST_BONE_PX;
@@ -335,16 +359,8 @@ export function createCameraOverlay(options) {
     ctx.setLineDash([]);
     mapped.forEach((g, i) => {
       if (!g) return;
-      const name = PREVIEW_JOINTS[i];
-      const player = frame.landmarks && frame.landmarks[LANDMARK[name]];
-      let bad = false;
-      if (player && visibilityOf(player) >= MIN_JOINT_VISIBILITY && isFinite(player.x) && isFinite(player.y)) {
-        const P = px(player);
-        const G = px(g);
-        bad = Math.hypot(P.x - G.x, P.y - G.y) > tol;
-      }
       const G = px(g);
-      ctx.fillStyle = bad ? COLOR.ghostBad : COLOR.ghost;
+      ctx.fillStyle = bad[i] ? COLOR.ghostBad : COLOR.ghost;
       ctx.globalAlpha = GHOST_ALPHA;
       ctx.beginPath();
       ctx.arc(G.x, G.y, GHOST_JOINT_PX, 0, Math.PI * HALF);
@@ -352,6 +368,7 @@ export function createCameraOverlay(options) {
     });
     ctx.restore();
     ctx.globalAlpha = 1;
+    return { mapped, bad };
   }
 
   function drawSkeleton(lm, box, px) {
@@ -384,6 +401,51 @@ export function createCameraOverlay(options) {
     ctx.globalAlpha = 1;
   }
 
+  function drawSkeletonDetail(frame, lm, px) {
+    drawVelocitySkeleton(ctx, lm, CONNECTIONS, frame.motion, px, {
+      baseWidthPx: BONE_WIDTH_PX,
+      maxBonePx: DETAIL_MAX_BONE_PX,
+      maxAngVel: DETAIL_MAX_SPEED,
+      jointRadiusPx: JOINT_RADIUS_PX,
+      jointColor: COLOR.joint,
+      colorForConnection: (a, b) => leftJoints.has(a) && leftJoints.has(b) ? COLOR.boneLeft : leftJoints.has(a) || leftJoints.has(b) ? COLOR.bone : COLOR.boneRight,
+      fadeOf: (p) => fadeOf(p),
+    });
+  }
+
+  function drawDetail(frame, px, target) {
+    const angles = jointAngles(frame.landmarks, { minVisibility: MIN_JOINT_VISIBILITY });
+    const targetAngles = target && target.mapped ? targetJointAngles(target.mapped) : {};
+    drawAngleArcs(ctx, angles, px, {
+      arcRadiusPx: DETAIL_ARC_PX,
+      fontPx: DETAIL_FONT_PX,
+      colorFor: (item) => {
+        const ok = angleWithin(item.angleDeg, targetAngles[item.joint], DETAIL_TOL_DEG);
+        return ok === null ? COLOR.joint : ok ? COLOR.guideOk : COLOR.ghostBad;
+      },
+    });
+    drawDepthIndicators(ctx, depthIndicators(frame.worldLandmarks), px, {
+      depthBasePx: DETAIL_DEPTH_BASE_PX,
+      depthGrowPx: DETAIL_DEPTH_GROW_PX,
+      depthColor: COLOR.ghost,
+    });
+    if (target && target.mapped && target.bad) {
+      const coincidence = coincidenceFromBad(target.mapped, target.bad);
+      drawMatchJoints(ctx, target.mapped, frame.landmarks, target.bad, px, {
+        matchJointPx: DETAIL_MATCH_PX,
+        minVisibility: MIN_JOINT_VISIBILITY,
+        okColor: COLOR.guideOk,
+        badColor: COLOR.ghostBad,
+        fadeOf: (p) => fadeOf(p),
+      });
+      drawMatchPercent(ctx, coincidence.percent, {
+        pctFontPx: DETAIL_PCT_PX,
+        pctPadPx: DETAIL_PCT_PAD_PX,
+        pctColor: COLOR.joint,
+      });
+    }
+  }
+
   function draw(frame) {
     if (!ctx || !o.canvas) return;
     const size = stageBox();
@@ -393,9 +455,13 @@ export function createCameraOverlay(options) {
     const box = fit(frame);
     const px = (p) => ({ x: box.x + (frame.mirrored ? 1 - p.x : p.x) * box.w, y: box.y + p.y * box.h });
     const calibrating = o.isCalibrating ? o.isCalibrating() : false;
+    let target = null;
     if (calibrating) drawGuide(lm, box, frame.mirrored);
-    else drawGhost(frame, box, px);
-    drawSkeleton(lm, box, px);
+    else target = drawGhost(frame, box, px);
+    const detail = o.isDetail ? o.isDetail() : false;
+    if (detail) drawSkeletonDetail(frame, lm, px);
+    else drawSkeleton(lm, box, px);
+    if (detail) drawDetail(frame, px, target);
   }
 
   function updateAlert(frame, running) {
