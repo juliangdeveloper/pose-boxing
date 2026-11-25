@@ -771,6 +771,8 @@ if (typeof ResizeObserver !== "undefined") {
     if (isNative() && isWebAdapter(adapter)) postNativeRect();
   });
   nativeObserver.observe(webWrap);
+  nativeObserver.observe(document.getElementById("dest-bar"));
+  nativeObserver.observe(document.getElementById("game"));
 }
 webFrame.addEventListener("load", () => {
   if (isNative()) return;
@@ -1286,6 +1288,7 @@ function setupDivider(el, horizontal) {
         layout.capture = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startCap + ((ev.clientY - startY) / leftH) * PERCENT));
       }
       applyLayout();
+      if (isNative() && isWebAdapter(adapter)) postNativeRect();
     }
     function onUp() {
       saveLayout();
