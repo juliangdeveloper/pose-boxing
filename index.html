@@ -6,12 +6,12 @@
 <meta name="theme-color" content="#05060a">
 <meta name="description" content="BodyPad: tus poses y movimientos como teclas y toques para cualquier juego o web.">
 <title>BodyPad</title>
-<link rel="manifest" href="manifest.json?v=1.5.1">
-<link rel="icon" href="assets/icon.svg?v=1.5.1">
-<link rel="apple-touch-icon" href="assets/icon-180.png?v=1.5.1">
-<link rel="stylesheet" href="css/app.css?v=1.5.1">
+<link rel="manifest" href="manifest.json?v=1.5.2">
+<link rel="icon" href="assets/icon.svg?v=1.5.2">
+<link rel="apple-touch-icon" href="assets/icon-180.png?v=1.5.2">
+<link rel="stylesheet" href="css/app.css?v=1.5.2">
 <script>
-const GAME_VERSION = 'v1.5.1';
+const GAME_VERSION = 'v1.5.2';
 </script>
 </head>
 <body>
@@ -23,22 +23,10 @@ const GAME_VERSION = 'v1.5.1';
         <h2 class="collapse-head"><button class="collapse-toggle" type="button" id="toggle-poses" aria-expanded="true" aria-controls="body-poses"><span class="collapse-title">Poses</span><span class="collapse-indicator" aria-hidden="true"></span></button></h2>
         <div class="collapse-body" id="body-poses">
           <div class="row">
-            <button id="capture-pose" type="button">Capturar pose</button>
-            <button id="capture-stop" type="button" hidden>Cancelar</button>
+            <button id="capture-pose" type="button" aria-pressed="false">Capturar</button>
+            <button id="lib-poses" type="button" aria-haspopup="dialog">Poses <span class="badge" id="poses-count">0</span></button>
+            <button id="lib-moves" type="button" aria-haspopup="dialog">Movimientos <span class="badge" id="moves-count">0</span></button>
           </div>
-          <p class="hint" id="capture-hint">Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.</p>
-          <p class="big-seconds" id="capture-seconds" hidden aria-live="polite"></p>
-          <div id="pose-editor" hidden>
-            <div class="row">
-              <input id="pose-name" type="text" maxlength="40" autocomplete="off" aria-label="Nombre de la pose">
-            </div>
-            <div class="row">
-              <button id="pose-save" type="button">Guardar</button>
-              <button id="pose-retry" type="button">Repetir</button>
-              <button id="pose-discard" type="button">Descartar</button>
-            </div>
-          </div>
-          <div id="custom-poses"></div>
         </div>
       </div>
       <div class="collapse" data-section="mapping">
@@ -92,13 +80,23 @@ const GAME_VERSION = 'v1.5.1';
     </section>
     <div id="divider-v" class="divider divider-v" role="separator" aria-label="Ajustar cámara" tabindex="0"></div>
     <section id="capture" class="panel" data-slot="bottom">
-      <div id="stage">
+      <div id="stage" class="stage">
         <video id="video" playsinline muted autoplay></video>
-        <canvas id="skeleton"></canvas>
-        <button id="detail" type="button" aria-pressed="false" aria-label="Detalle">Detalle</button>
-        <p id="stage-alert" hidden aria-live="polite"></p>
+        <canvas id="skeleton" aria-hidden="true"></canvas>
+        <p class="stage-alert" id="stage-alert" hidden aria-live="polite"></p>
+        <button class="detail-btn" type="button" id="detail" aria-label="Detalle" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/>
+            <circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="9" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="17" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          </svg>
+        </button>
+        <div class="stage-msg" id="stage-msg">
+          <p id="stage-text"></p>
+          <p class="stage-hint" id="stage-hint"></p>
+        </div>
       </div>
-      <div id="capture-status" aria-live="polite"></div>
       <div class="row">
         <button id="cam" type="button">Cámara</button>
         <button id="calibrate" type="button">Calibrar</button>
@@ -131,6 +129,6 @@ const GAME_VERSION = 'v1.5.1';
     </div>
   </div>
 </div>
-<script type="module" src="js/app.js?v=1.5.1"></script>
+<script type="module" src="js/app.js?v=1.5.2"></script>
 </body>
 </html>

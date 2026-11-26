@@ -1,32 +1,25 @@
-import { createPoseEngine, STATUS } from "../vendor/pose-engine/index.js?v=0.8.1";
-import { createPoseOverlay } from "../vendor/pose-engine/overlay-ui.js?v=0.8.1";
-import { mountCapture, mountPoseEditor } from "../vendor/pose-engine/capture-ui.js?v=0.8.1";
-import { mountLibrary } from "../vendor/pose-engine/library-ui.js?v=0.8.1";
-import { mountReset } from "../vendor/pose-engine/reset-ui.js?v=0.8.1";
-import { DEFAULT_POSES } from "./defaults.js?v=1.5.1";
-import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.5.1";
-import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.5.1";
-import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.5.1";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.5.1";
-import { readLibrary, writeLibrary, mergeLibrary, customPosesOf, createPoseFromFeatures, nextPoseName } from "./library.js?v=1.5.1";
-import { createSheet } from "./sheet.js?v=1.5.1";
-const DETAIL_KEY = "pose-boxing.detail";
-const DETAIL_ON = "1";
-const DETAIL_OFF = "0";
+import { createPoseEngine, SOURCE, STATUS, FACING, LENS, CAPTURE_STATE, CAPTURE_RESULT, CALIBRATION_RESULT, PREVIEW_JOINTS, normalizeSequence, validCalibration } from "../vendor/pose-engine/engine/v2/index.js?v=0.8.1";
+import { createPoseOverlay } from "../vendor/pose-engine/engine/v2/overlay-ui.js?v=0.8.1";
+import { mountCapture } from "../vendor/pose-engine/engine/v2/capture-ui.js?v=0.8.1";
+import { mountLibrary } from "../vendor/pose-engine/engine/v2/library-ui.js?v=0.8.1";
+import { mountReset } from "../vendor/pose-engine/engine/v2/reset-ui.js?v=0.8.1";
+import { CAMERA_KEY, LENS_KEY, CALIBRATION_KEY, DETAIL_KEY, DETAIL_ON, DETAIL_OFF, CALIBRATION_MAX, MAX_DPR, COLOR, TEXT, NAME_MAX, DESCRIPTION_MAX } from "../vendor/pose-engine/js/config.js?v=0.8.1";
+import { loadLibrary, saveLibrary, exportLibrary, parseImport, mergeLibrary, newId, nextName, playable, resetLibrary } from "../vendor/pose-engine/js/library.js?v=0.8.1";
+import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.5.2";
+import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.5.2";
+import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.5.2";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.5.2";
+import { createSheet } from "./sheet.js?v=1.5.2";
 const SPEED_KEY = "pose-boxing.speed";
 const COLLAPSE_KEY = "pose-boxing.collapsed";
 const LAYOUT_KEY = "pose-boxing.layout";
-const CALIBRATION_KEY = "pose-engine.calibration";
 const LAYOUT_MIN = 18;
 const LAYOUT_MAX = 78;
 const LAYOUT_LEFT_DEFAULT = 34;
 const LAYOUT_CAP_DEFAULT = 30;
-const LAYOUT_LEFT_NARROW_DEFAULT = 46;
-const LAYOUT_CAP_NARROW_DEFAULT = 45;
 const LAYOUT_PANELS = ["controls", "capture", "game"];
 const LAYOUT_SLOTS = ["top", "bottom", "focus"];
 const LAYOUT_SLOTS_DEFAULT = { top: "controls", bottom: "capture", focus: "game" };
-const NARROW_QUERY = "(max-width: 639px)";
 const SPEED_MIN = 0.5;
 const SPEED_MAX = 1;
 const SPEED_DEFAULT = 1;
@@ -34,9 +27,7 @@ const SPEED_STEP = 10;
 const SECTION_POSES = "poses";
 const SECTION_MAPPING = "mapping";
 const SECTION_OPTIONS = "options";
-const CLOSE_PROXIMITY = 0.4;
 const PERCENT = 100;
-const POSE_NAME_PREFIX = "Mi pose";
 const WEB_ALERT_CROSS = "Esta página no acepta eventos de teclado: pertenece a otro sitio.";
 const WEB_ALERT_EMPTY = "Escribe una URL válida que empiece por http:// o https://";
 const MODE_PRESS_LABEL = "Pulsar";
@@ -51,8 +42,7 @@ const SAVE_KEYS_LABEL = "Guardar tecla";
 const SAVE_TOUCH_LABEL = "Guardar toque";
 const TOUCH_NO_POINT = "Sin colocar";
 const REMOVE_LABEL = "Quitar";
-let stored = readLibrary();
-let library = mergeLibrary(DEFAULT_POSES, stored);
+let library = loadLibrary();
 const migrated = migrateLegacy();
 let profiles = migrated.profiles;
 let savedUrls = migrated.urls;
@@ -120,20 +110,17 @@ const video = document.getElementById("video");
 const canvas = document.getElementById("skeleton");
 const stage = document.getElementById("stage");
 const alertEl = document.getElementById("stage-alert");
-const statusEl = document.getElementById("capture-status");
 const mappingEl = document.getElementById("mapping");
 const speedEl = document.getElementById("speed");
 const versionEl = document.getElementById("version");
-const customPosesEl = document.getElementById("custom-poses");
 const captureBtn = document.getElementById("capture-pose");
-const captureStopBtn = document.getElementById("capture-stop");
-const captureHint = document.getElementById("capture-hint");
-const captureSeconds = document.getElementById("capture-seconds");
-const poseEditor = document.getElementById("pose-editor");
-const poseNameInput = document.getElementById("pose-name");
-const poseSaveBtn = document.getElementById("pose-save");
-const poseRetryBtn = document.getElementById("pose-retry");
-const poseDiscardBtn = document.getElementById("pose-discard");
+const posesBtn = document.getElementById("lib-poses");
+const movesBtn = document.getElementById("lib-moves");
+const posesCount = document.getElementById("poses-count");
+const movesCount = document.getElementById("moves-count");
+const stageMsg = document.getElementById("stage-msg");
+const stageText = document.getElementById("stage-text");
+const stageHint = document.getElementById("stage-hint");
 const destSelect = document.getElementById("dest-select");
 const profileSelect = document.getElementById("profile-select");
 const profileSelectTop = document.getElementById("profile-select-top");
@@ -150,18 +137,27 @@ const webWrap = document.getElementById("web-wrap");
 const webAlertEl = document.getElementById("web-alert");
 const gameContent = null;
 const detailBtn = document.getElementById("detail");
+function readKey(key, allowed, fallback) {
+  try {
+    const saved = localStorage.getItem(key);
+    if (allowed.indexOf(saved) !== -1) return saved;
+  } catch (e) {
+    return fallback;
+  }
+  return fallback;
+}
+function writeKey(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 const engine = createPoseEngine({
   video,
-  poses: library.poses,
-  movements: library.movements,
-  calibration: (function () {
-    try {
-      const raw = localStorage.getItem(CALIBRATION_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
-  })(),
+  facingMode: readKey(CAMERA_KEY, [FACING.USER, FACING.ENVIRONMENT], FACING.USER),
+  lens: readKey(LENS_KEY, [LENS.WIDE, LENS.NORMAL], LENS.NORMAL),
 });
 const gameStage = document.getElementById("game-stage");
 const dispatcher = createComboDispatcher({
@@ -172,28 +168,18 @@ const dispatcher = createComboDispatcher({
 const activeTokens = new Set();
 const holdRef = new Map();
 const heldTouch = new Set();
-let selectedPoseId = null;
-let pendingFeatures = null;
-let pendingReplaceId = null;
 let assignToken = null;
 let assignDraft = { kind: "keys", keys: [], mode: TRIGGER.PRESS, x: null, y: null };
 let running = false;
+let source = null;
 let lastFrame = null;
+let busy = false;
+let focusId = null;
+let capturedNote = null;
+let calibrationNote = null;
+let pendingCapture = false;
 function poseById(id) {
   return library.poses.find((p) => p.id === id) || null;
-}
-function nameFor(id) {
-  const pose = library.poses.find((p) => p.id === id);
-  if (pose) return pose.name || pose.id;
-  const mov = library.movements.find((m) => m.id === id);
-  return mov ? mov.name || mov.id : "";
-}
-function isCustomPose(id) {
-  return customPosesOf(readLibrary(), DEFAULT_POSES).some((p) => p.id === id);
-}
-function syncLibraryToEngine() {
-  engine.setPoses(library.poses);
-  engine.setMovements(library.movements);
 }
 function collapseState() {
   let saved = null;
@@ -651,7 +637,6 @@ function addSavedUrl() {
   const rawName = (urlNameInput.value || "").trim().slice(0, 40);
   const normalized = normalizeUrl(urlInput.value);
   if (!normalized) {
-    statusEl.textContent = WEB_ALERT_EMPTY;
     showWebAlert(WEB_ALERT_EMPTY);
     return false;
   }
@@ -674,7 +659,6 @@ function addSavedUrl() {
   renderSavedUrls();
   renderDestSelect();
   setDestination(URL_DEST_PREFIX + entry.id);
-  statusEl.textContent = "URL guardada";
   return true;
 }
 function removeSavedUrl(id) {
@@ -686,7 +670,6 @@ function removeSavedUrl(id) {
   renderSavedUrls();
   renderDestSelect();
   if (destinationId === destId) setDestination(SHEET_ADAPTER_ID);
-  statusEl.textContent = "URL eliminada";
 }
 document.getElementById("url-add").addEventListener("click", addSavedUrl);
 urlInput.addEventListener("keydown", (e) => {
@@ -890,6 +873,7 @@ engine.on("pose", (p) => {
   else dispatcher.pulse(adapter, action);
 });
 engine.on("rep", (r) => {
+  focusId = r.movement;
   if (!triggerable()) return;
   const action = actionFor(mapping, "movement:" + r.movement);
   if (!action) return;
@@ -905,32 +889,15 @@ const sheet = createSheet({
 });
 function ghostTarget(frame) {
   if (!frame || engine.calibrating()) return null;
-  if (selectedPoseId && poseById(selectedPoseId)) return selectedPoseId;
-  const snap = frame.movements || {};
-  let bestMove = null;
-  Object.keys(snap).forEach((id) => {
-    const s = snap[id];
-    if (s.step >= 0 && (!bestMove || s.lastAt > bestMove.lastAt)) bestMove = s;
-  });
-  if (bestMove && bestMove.sequence && bestMove.sequence.length) {
-    const idx = bestMove.step >= 0 ? (bestMove.step + 1) % bestMove.sequence.length : 0;
-    return bestMove.sequence[idx];
+  const move = frame.movements && frame.movements[focusId];
+  if (move && move.sequence && move.sequence.length) {
+    const idx = move.step >= 0 ? (move.step + 1) % move.sequence.length : 0;
+    return move.sequence[idx];
   }
   if (frame.active && frame.active.id) return frame.active.id;
   if (frame.best && frame.best.id) return frame.best.id;
   return null;
 }
-function renderDetail() {
-  detailBtn.setAttribute("aria-pressed", detailOn ? "true" : "false");
-}
-detailBtn.addEventListener("click", () => {
-  detailOn = !detailOn;
-  try {
-    localStorage.setItem(DETAIL_KEY, detailOn ? DETAIL_ON : DETAIL_OFF);
-  } catch (e) {}
-  renderDetail();
-  if (lastFrame) overlay.draw(lastFrame);
-});
 const overlay = createPoseOverlay({
   canvas,
   stage,
@@ -940,254 +907,304 @@ const overlay = createPoseOverlay({
   getTargetPoseId: ghostTarget,
   isCalibrating: () => engine.calibrating(),
   isDetail: () => detailOn,
-  style: "line",
+  style: "silhouette",
 });
+const captureUI = mountCapture(stage, {
+  variant: "banner",
+  button: captureBtn,
+  texts: TEXT,
+});
+function renderCaptureUI(snapshot) {
+  captureUI.render({
+    snapshot: snapshot || null,
+    calibration: { active: engine.calibrating(), snapshot: lastFrame && lastFrame.calibration },
+    pending: pendingCapture,
+    capturedNote,
+    calibrationNote,
+  });
+}
+const THUMB_PX = 44;
+const THUMB_BONES = Object.freeze([
+  ["left_shoulder", "right_shoulder"], ["left_hip", "right_hip"], ["left_shoulder", "left_hip"], ["right_shoulder", "right_hip"],
+  ["left_shoulder", "left_elbow"], ["left_elbow", "left_wrist"], ["right_shoulder", "right_elbow"], ["right_elbow", "right_wrist"],
+  ["left_hip", "left_knee"], ["left_knee", "left_ankle"], ["right_hip", "right_knee"], ["right_knee", "right_ankle"],
+].map(([a, b]) => [PREVIEW_JOINTS.indexOf(a), PREVIEW_JOINTS.indexOf(b)]));
+const NOSE_INDEX = PREVIEW_JOINTS.indexOf("nose");
+const HEAD_RADIUS_RATIO = 0.06;
+function drawThumb(el, pts, size) {
+  const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+  el.width = Math.round(size * dpr);
+  el.height = Math.round(size * dpr);
+  el.style.width = size + "px";
+  el.style.height = size + "px";
+  const c = el.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, size, size);
+  if (!pts || !pts.length) return;
+  const at = (q) => ({ x: q[0] * size, y: q[1] * size });
+  const scale = size / THUMB_PX;
+  c.lineCap = "round";
+  c.lineWidth = 3 * scale;
+  c.strokeStyle = COLOR.thumb;
+  THUMB_BONES.forEach(([a, b]) => {
+    const pa = pts[a];
+    const pb = pts[b];
+    if (!pa || !pb) return;
+    const A = at(pa);
+    const B = at(pb);
+    c.beginPath();
+    c.moveTo(A.x, A.y);
+    c.lineTo(B.x, B.y);
+    c.stroke();
+  });
+  const nose = pts[NOSE_INDEX];
+  if (nose) {
+    const N = at(nose);
+    c.fillStyle = COLOR.thumbJoint;
+    c.beginPath();
+    c.arc(N.x, N.y, Math.max(2.2 * scale, size * HEAD_RADIUS_RATIO), 0, Math.PI * 2);
+    c.fill();
+  }
+}
+function syncEngine() {
+  engine.setPoses(library.poses);
+  engine.setMovements(library.movements);
+  posesCount.textContent = String(library.poses.length);
+  movesCount.textContent = String(library.movements.length);
+  if (focusId && !library.movements.some((m) => m.id === focusId)) focusId = null;
+}
+function commit() {
+  saveLibrary(library);
+  syncEngine();
+}
+function refreshMappingItems() {
+  mapping = loadActiveMapping();
+  renderMapping();
+  syncSheetTouchMarkers();
+}
+const libraryUI = mountLibrary(document.body, {
+  layout: "dialog",
+  getLibrary: () => library,
+  replaceLibrary: (lib) => { library = lib; },
+  commit: () => {
+    saveLibrary(library);
+    syncEngine();
+  },
+  onReset: () => {
+    focusId = null;
+  },
+  onChange: () => refreshMappingItems(),
+  data: { exportLibrary, parseImport, mergeLibrary, newId, nextName, playable, resetLibrary },
+  drawThumb: (el, pts, size) => drawThumb(el, pts, size),
+  normalizeSequence: (seq) => normalizeSequence(seq),
+  nameMax: NAME_MAX,
+  descriptionMax: DESCRIPTION_MAX,
+  texts: TEXT,
+});
+posesBtn.addEventListener("click", () => libraryUI.open("poses"));
+movesBtn.addEventListener("click", () => libraryUI.open("moves"));
+function showMessage(text, hint) {
+  stageText.textContent = text;
+  stageHint.textContent = hint || "";
+  stageMsg.hidden = false;
+}
+function hideMessage() {
+  stageMsg.hidden = true;
+}
+function readCalibrations() {
+  try {
+    const all = JSON.parse(localStorage.getItem(CALIBRATION_KEY));
+    return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+  } catch (e) {
+    return {};
+  }
+}
+function cameraKey() {
+  const state = engine.getState();
+  return state.facingMode + ":" + (state.deviceId || "");
+}
+function storeCalibration(calibration) {
+  const all = readCalibrations();
+  all[cameraKey()] = Object.assign({}, calibration, { at: new Date().toISOString() });
+  const keys = Object.keys(all).sort((a, b) => String(all[b].at).localeCompare(String(all[a].at)));
+  const kept = {};
+  keys.slice(0, CALIBRATION_MAX).forEach((k) => { kept[k] = all[k]; });
+  writeKey(CALIBRATION_KEY, JSON.stringify(kept));
+}
+function applyCalibration() {
+  if (source !== SOURCE.CAMERA) return;
+  const saved = readCalibrations()[cameraKey()];
+  if (validCalibration(saved)) {
+    engine.setCalibration(saved);
+    return;
+  }
+  engine.setCalibration(null);
+  startCalibration();
+}
+function startCalibration() {
+  calibrationNote = null;
+  capturedNote = null;
+  if (engine.capturing()) pendingCapture = true;
+  engine.startCalibration();
+  renderCalibrationButton();
+  renderCaptureUI(null);
+}
+function finishPendingCapture(needsRelease) {
+  if (!pendingCapture) return;
+  pendingCapture = false;
+  engine.startCapture({ needsRelease });
+}
+const camBtn = document.getElementById("cam");
+const calibrateBtn = document.getElementById("calibrate");
+function renderCalibrationButton() {
+  const on = engine.calibrating();
+  calibrateBtn.textContent = on ? TEXT.calibrateSkip : TEXT.calibrate;
+  calibrateBtn.classList.toggle("on", on);
+  calibrateBtn.setAttribute("aria-pressed", String(on));
+}
+function renderDetailButton() {
+  detailBtn.setAttribute("aria-pressed", String(detailOn));
+  detailBtn.setAttribute("aria-label", TEXT.detail);
+}
+function renderCameraChrome() {
+  const mode = engine.getState().facingMode;
+  video.classList.toggle("mirrored", mode === FACING.USER && source === SOURCE.CAMERA);
+}
 function resizeCanvas() {
   overlay.resize();
   if (lastFrame) overlay.draw(lastFrame);
 }
 new ResizeObserver(resizeCanvas).observe(stage);
 window.addEventListener("resize", resizeCanvas);
-engine.on("frame", (f) => {
-  lastFrame = f;
-  overlay.draw(f);
-  overlay.updateAlert(f, running);
-  if (engine.calibrating()) {
-    statusEl.textContent = "Calibrando: quieto en la pose T";
-    return;
-  }
-  const best = f.best;
-  if (best && best.proximity > CLOSE_PROXIMITY) {
-    statusEl.textContent = nameFor(best.id) + " " + Math.round(best.proximity * PERCENT) + "%";
-  } else if (!pendingFeatures && !engine.capturing()) {
-    statusEl.textContent = "Sin pose";
-  }
-});
-engine.on("status", (s) => {
-  if (s.state === STATUS.LOADING_MODEL) statusEl.textContent = "Cargando detector…";
-  else if (s.state === STATUS.OPENING_CAMERA) statusEl.textContent = "Abriendo cámara…";
-  else if (s.state === STATUS.RUNNING) statusEl.textContent = "Cámara activa";
-  else if (s.state === STATUS.STOPPED) statusEl.textContent = "Cámara apagada";
-});
-engine.on("calibration", (c) => {
-  if (c.result === "calibrated" && c.calibration) {
-    localStorage.setItem(CALIBRATION_KEY, JSON.stringify(c.calibration));
-    statusEl.textContent = "Calibración guardada";
-  } else if (c.state === "waiting") {
-    statusEl.textContent = "Calibrando: muestra la pose T";
-  }
-});
-function savePoseEditor(label) {
-  if (!pendingFeatures) return;
-  stored = readLibrary();
-  if (pendingReplaceId) {
-    const i = stored.poses.findIndex((p) => p.id === pendingReplaceId);
-    if (i >= 0) {
-      const fresh = createPoseFromFeatures(pendingFeatures, label);
-      if (fresh) {
-        const keepId = stored.poses[i].id;
-        const keepAt = stored.poses[i].createdAt;
-        stored.poses[i] = Object.assign(fresh, { id: keepId, createdAt: keepAt });
-      }
-    }
-    writeLibrary(stored);
-    library = mergeLibrary(DEFAULT_POSES, stored);
-    selectedPoseId = pendingReplaceId;
-    statusEl.textContent = "Pose actualizada";
-  } else {
-    const fresh = createPoseFromFeatures(pendingFeatures, label);
-    if (!fresh) return;
-    stored.poses.push(fresh);
-    writeLibrary(stored);
-    library = mergeLibrary(DEFAULT_POSES, stored);
-    selectedPoseId = fresh.id;
-    statusEl.textContent = "Pose guardada";
-  }
-  pendingFeatures = null;
-  pendingReplaceId = null;
-  poseEditor.hidden = true;
-  captureStopBtn.hidden = true;
-  captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
-  engine.cancelCapture();
-  syncLibraryToEngine();
-  mapping = validateMapping(activeProfile ? activeProfile.mapping : null, adapter, new Set(items().map((i) => i.token)));
-  renderMapping();
-  libraryUI.refresh();
-}
-function retryPoseEditor() {
-  pendingFeatures = null;
-  poseEditor.hidden = true;
-  engine.startCapture();
-  captureHint.textContent = "Haz la pose T para capturar";
-}
-function discardPoseEditor() {
-  pendingFeatures = null;
-  pendingReplaceId = null;
-  poseEditor.hidden = true;
-  captureStopBtn.hidden = true;
-  engine.cancelCapture();
-  captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
-}
-const poseEditorMount = mountPoseEditor(document.getElementById("body-poses"), {
-  editor: poseEditor,
-  nameInput: poseNameInput,
-  saveButton: poseSaveBtn,
-  retryButton: poseRetryBtn,
-  discardButton: poseDiscardBtn,
-  onSave: savePoseEditor,
-  onRetry: retryPoseEditor,
-  onDiscard: discardPoseEditor,
-});
-const captureUI = mountCapture(document.getElementById("body-poses"), {
-  variant: "inline",
-  cancelButton: captureStopBtn,
-  hintEl: captureHint,
-  secondsEl: captureSeconds,
-  texts: {
-    captureFailed: "No se vio el cuerpo. Vuelve a hacer la pose T.",
-    countdownHint: "Ponte en la pose",
-    countdownStatus: (s) => "Capturando " + s,
-    holdingHint: "Mantén la pose T",
-    waitingHint: "Haz la pose T para capturar",
-  },
-  onCaptured: (features) => {
-    pendingFeatures = features;
-    captureSeconds.hidden = true;
-    captureStopBtn.hidden = false;
-    if (pendingReplaceId) {
-      const existing = poseById(pendingReplaceId);
-      poseEditorMount.show(existing ? existing.name : "");
-    } else {
-      poseEditorMount.show(nextPoseName(library.poses, POSE_NAME_PREFIX));
-    }
-    captureHint.textContent = "Pose lista. Elige el nombre y guarda.";
-    statusEl.textContent = "Pose capturada";
-  },
-  onNoBody: () => {
-    statusEl.textContent = "No se vio el cuerpo";
-  },
-  onStatus: (text) => { statusEl.textContent = text; },
-});
-engine.on("capture", (c) => {
-  captureUI.render({ snapshot: c, pendingFeatures });
-});
-engine.on("error", (e) => {
-  const messages = {
-    "camera-denied": "Permiso de cámara denegado",
-    "camera-not-found": "Sin cámara",
-    "camera-in-use": "Cámara ocupada",
-    "model-failed": "No se pudo cargar el detector",
-    "detect-failed": "Fallo de detección",
-    "no-video": "Sin video",
-  };
-  statusEl.textContent = messages[e.code] || "Error de cámara";
-});
-function startCapture(replaceId) {
-  if (!running) {
-    statusEl.textContent = "Enciende la cámara primero";
-    captureHint.textContent = "Enciende la cámara, haz la pose T y luego ponte en la pose.";
-    return;
-  }
-  pendingReplaceId = replaceId || null;
-  pendingFeatures = null;
-  poseEditor.hidden = true;
-  captureSeconds.hidden = true;
-  captureStopBtn.hidden = false;
-  captureHint.textContent = "Haz la pose T para capturar";
-  engine.startCapture();
-}
-captureBtn.addEventListener("click", () => startCapture(null));
-captureStopBtn.addEventListener("click", () => {
-  engine.cancelCapture();
-  pendingFeatures = null;
-  pendingReplaceId = null;
-  poseEditor.hidden = true;
-  captureSeconds.hidden = true;
-  captureStopBtn.hidden = true;
-  captureHint.textContent = "Enciende la cámara, haz la pose T, mantén y luego ponte en la pose que quieres guardar.";
-});
-const libraryUI = mountLibrary(customPosesEl, {
-  layout: "inline",
-  getCustomPoses: () => customPosesOf(stored, DEFAULT_POSES),
-  getSelectedId: () => selectedPoseId,
-  texts: {
-    emptyCustom: "Aún no hay poses propias.",
-    poseNameLabel: "Nombre de la pose",
-    view: "Ver",
-    viewing: "Viendo",
-    record: "Regrabar",
-    remove: "Borrar",
-  },
-  onRename: (id, value) => {
-    stored = readLibrary();
-    const i = stored.poses.findIndex((p) => p.id === id);
-    if (i < 0) return;
-    const next = value.trim();
-    if (!next) {
-      libraryUI.refresh();
-      return;
-    }
-    stored.poses[i].name = next;
-    writeLibrary(stored);
-    library = mergeLibrary(DEFAULT_POSES, stored);
-    syncLibraryToEngine();
-    renderMapping();
-  },
-  onSelect: (id) => {
-    selectedPoseId = selectedPoseId === id ? null : id;
-    libraryUI.refresh();
-  },
-  onRecord: (id) => startCapture(id),
-  onDelete: (id) => {
-    stored = readLibrary();
-    stored.poses = stored.poses.filter((p) => p.id !== id);
-    writeLibrary(stored);
-    library = mergeLibrary(DEFAULT_POSES, stored);
-    if (selectedPoseId === id) selectedPoseId = null;
-    removeAction(mapping, TOKEN_POSE + id);
-    persistMapping();
-    syncLibraryToEngine();
-    renderMapping();
-    syncSheetTouchMarkers();
-    libraryUI.refresh();
-    statusEl.textContent = "Pose borrada";
-  },
-});
-const camBtn = document.getElementById("cam");
-function setRunning(on) {
+function setRunning(on, src) {
   running = on;
-  camBtn.textContent = on ? "Parar" : "Cámara";
-  video.classList.toggle("mirrored", on);
+  source = on ? src : null;
+  camBtn.textContent = on && src === SOURCE.CAMERA ? TEXT.stop : TEXT.start;
+  camBtn.classList.toggle("on", on && src === SOURCE.CAMERA);
   if (!on) {
-    overlay.clear();
+    alertEl.hidden = true;
     activeTokens.clear();
     holdRef.clear();
   }
+  renderCameraChrome();
 }
-camBtn.addEventListener("click", async () => {
-  if (running) {
-    engine.stop();
-    setRunning(false);
-    return;
-  }
-  statusEl.textContent = "Cargando detector…";
+async function startCamera() {
+  if (busy) return false;
+  busy = true;
+  showMessage(TEXT.loading, TEXT.idleHint);
   try {
-    await engine.start({ source: "camera" });
-    setRunning(true);
-    if (!engine.getCalibration()) engine.startCalibration();
+    await engine.start({ source: SOURCE.CAMERA });
+    setRunning(true, SOURCE.CAMERA);
+    hideMessage();
+    applyCalibration();
+    return true;
   } catch (e) {
     setRunning(false);
+    overlay.clear();
+    showMessage(TEXT.errors[e.code] || TEXT.errors["camera-error"], "");
+    return false;
+  } finally {
+    busy = false;
+  }
+}
+function stopAll() {
+  pendingCapture = false;
+  calibrationNote = null;
+  engine.stop();
+  renderCalibrationButton();
+  setRunning(false);
+  lastFrame = null;
+  overlay.clear();
+  showMessage(TEXT.idle, TEXT.idleHint);
+}
+function addCapturedPose(features) {
+  const pose = Object.assign({ id: newId("p-"), name: nextName(library.poses, TEXT.posePrefix), description: "", createdAt: new Date().toISOString() }, features);
+  library.poses.push(pose);
+  commit();
+  refreshMappingItems();
+  return pose;
+}
+engine.on("status", (s) => {
+  if (s.state === STATUS.OPENING_CAMERA) stageText.textContent = TEXT.opening;
+  if (s.state === STATUS.LOADING_MODEL) stageText.textContent = TEXT.loading;
+});
+engine.on("frame", (frame) => {
+  lastFrame = frame;
+  overlay.draw(frame);
+  overlay.updateAlert(frame, running);
+  renderCaptureUI(frame.capture);
+});
+engine.on("capture", (c) => {
+  if (c.result === CAPTURE_RESULT.CAPTURED) {
+    const pose = addCapturedPose(c.features);
+    capturedNote = { at: performance.now(), ok: true, text: pose.name + " " + TEXT.captured };
+  } else if (c.result === CAPTURE_RESULT.NO_BODY) {
+    capturedNote = { at: performance.now(), ok: false, text: TEXT.captureFailed };
+  }
+  renderCaptureUI(c);
+});
+engine.on("calibration", (c) => {
+  if (c.result === CALIBRATION_RESULT.CALIBRATED && c.calibration) {
+    storeCalibration(c.calibration);
+    const missing = c.calibration.missing || [];
+    calibrationNote = { at: performance.now(), title: TEXT.calDone, hint: missing.length ? TEXT.missing(missing) + ". " + TEXT.calPartial : "" };
+    finishPendingCapture(true);
+  }
+  renderCalibrationButton();
+  renderCaptureUI(lastFrame && lastFrame.capture);
+});
+engine.on("error", (e) => {
+  if (e.code === "detect-failed") {
+    setRunning(false);
+    showMessage(TEXT.errors[e.code], "");
   }
 });
-document.getElementById("calibrate").addEventListener("click", () => {
-  if (!running) return;
-  engine.startCalibration();
+camBtn.addEventListener("click", () => {
+  if (running && source === SOURCE.CAMERA) stopAll();
+  else startCamera();
+});
+captureBtn.addEventListener("click", async () => {
+  if (pendingCapture) {
+    pendingCapture = false;
+    renderCaptureUI(null);
+    return;
+  }
+  if (engine.capturing()) {
+    engine.cancelCapture();
+    return;
+  }
+  capturedNote = null;
+  if (!running && !(await startCamera())) return;
+  if (engine.calibrating()) {
+    pendingCapture = true;
+    renderCaptureUI(null);
+    return;
+  }
+  engine.startCapture();
+  renderCaptureUI({ state: CAPTURE_STATE.WAITING, needsRelease: false, holdProgress: 0, seconds: 0 });
+});
+calibrateBtn.addEventListener("click", async () => {
+  if (engine.calibrating()) {
+    engine.cancelCalibration();
+    renderCalibrationButton();
+    finishPendingCapture(false);
+    renderCaptureUI(lastFrame && lastFrame.capture);
+    return;
+  }
+  if (!running || source !== SOURCE.CAMERA) {
+    if (!(await startCamera())) return;
+    if (engine.calibrating()) return;
+  }
+  startCalibration();
+});
+detailBtn.addEventListener("click", () => {
+  detailOn = !detailOn;
+  writeKey(DETAIL_KEY, detailOn ? DETAIL_ON : DETAIL_OFF);
+  renderDetailButton();
+  if (lastFrame) overlay.draw(lastFrame);
 });
 window.poseBoxingAudioAway = (away) => {
-  if (away && running) {
-    engine.stop();
-    setRunning(false);
-  }
+  if (away && running) stopAll();
 };
 window.PoseBoxing = {
   version: GAME_VERSION,
@@ -1211,8 +1228,6 @@ window.PoseBoxing = {
   items: () => items().map((i) => i.token),
   speed: () => speed,
   detail: () => detailOn,
-  customPoses: () => customPosesOf(stored, DEFAULT_POSES).map((p) => p.id),
-  selected: () => selectedPoseId,
   webUrl: () => {
     if (!isWebAdapter(adapter)) return "";
     const entry = savedUrlById(savedUrls, adapter.id.slice(URL_DEST_PREFIX.length));
@@ -1227,7 +1242,6 @@ window.PoseBoxing = {
     }
     return false;
   },
-  startCapture,
   sheetText: () => (sheetText ? sheetText.textContent : ""),
   sheetHeld: () => (sheetHeld ? sheetHeld.textContent : ""),
   clearSheet: () => sheet.clear(),
@@ -1249,7 +1263,7 @@ function validSlots(raw) {
   return slots;
 }
 function readLayout() {
-  const fallback = { slots: { ...LAYOUT_SLOTS_DEFAULT }, left: LAYOUT_LEFT_DEFAULT, capture: LAYOUT_CAP_DEFAULT, leftNarrow: LAYOUT_LEFT_NARROW_DEFAULT, captureNarrow: LAYOUT_CAP_NARROW_DEFAULT };
+  const fallback = { slots: { ...LAYOUT_SLOTS_DEFAULT }, left: LAYOUT_LEFT_DEFAULT, capture: LAYOUT_CAP_DEFAULT };
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch (e) { raw = null; }
   if (!raw || typeof raw !== "object") return fallback;
@@ -1264,7 +1278,7 @@ function readLayout() {
       slots = { ...LAYOUT_SLOTS_DEFAULT };
     }
   }
-  return { slots, left, capture, leftNarrow: clampLayout(raw.leftNarrow, LAYOUT_LEFT_NARROW_DEFAULT), captureNarrow: clampLayout(raw.captureNarrow, LAYOUT_CAP_NARROW_DEFAULT) };
+  return { slots, left, capture };
 }
 let layout = readLayout();
 function saveLayout() {
@@ -1274,8 +1288,6 @@ function applyLayout() {
   const rootEl = document.documentElement;
   rootEl.style.setProperty("--left-pct", layout.left + "%");
   rootEl.style.setProperty("--cap-pct", layout.capture + "%");
-  rootEl.style.setProperty("--left-n", layout.leftNarrow + "%");
-  rootEl.style.setProperty("--cap-n", layout.captureNarrow + "%");
   for (const slot of LAYOUT_SLOTS) {
     const el = document.getElementById(layout.slots[slot]);
     if (el && el.dataset.slot !== slot) el.dataset.slot = slot;
@@ -1294,30 +1306,24 @@ function focusSlot(slot) {
   applyLayout();
   postRectSoon();
 }
-function isNarrowLayout() {
-  return typeof window.matchMedia === "function" && window.matchMedia(NARROW_QUERY).matches;
-}
-function setupDivider(el, outer) {
+function setupDivider(el, horizontal) {
   if (!el) return;
   el.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
-    const narrow = isNarrowLayout();
     const startX = e.clientX;
     const startY = e.clientY;
-    const start = { ...layout };
+    const startLeft = layout.left;
+    const startCap = layout.capture;
     const appEl = document.getElementById("app");
     const appW = appEl ? appEl.clientWidth || 1 : 1;
-    const appH = appEl ? appEl.clientHeight || 1 : 1;
-    const bottomEl = document.getElementById(layout.slots.bottom);
-    if (!outer && !narrow && bottomEl) start.capture = clampLayout((bottomEl.getBoundingClientRect().height / appH) * PERCENT, start.capture);
+    const leftH = appEl ? appEl.clientHeight || 1 : 1;
     function onMove(ev) {
-      const dx = ((ev.clientX - startX) / appW) * PERCENT;
-      const dy = ((ev.clientY - startY) / appH) * PERCENT;
-      if (outer && narrow) layout.leftNarrow = clampLayout(start.leftNarrow + dy, start.leftNarrow);
-      else if (outer) layout.left = clampLayout(start.left + dx, start.left);
-      else if (narrow) layout.captureNarrow = clampLayout(start.captureNarrow - dx, start.captureNarrow);
-      else layout.capture = clampLayout(start.capture - dy, start.capture);
+      if (horizontal) {
+        layout.left = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startLeft + ((ev.clientX - startX) / appW) * PERCENT));
+      } else {
+        layout.capture = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startCap - ((ev.clientY - startY) / leftH) * PERCENT));
+      }
       applyLayout();
       if (isNative() && isWebAdapter(adapter)) postNativeRect();
     }
@@ -1354,7 +1360,10 @@ if (isWebAdapter(adapter)) {
 }
 renderMapping();
 syncSheetTouchMarkers();
-libraryUI.refresh();
-renderDetail();
+syncEngine();
+renderDetailButton();
+renderCaptureUI(null);
+showMessage(TEXT.idle, TEXT.idleHint);
+setRunning(false);
 applySpeed();
 resizeCanvas();

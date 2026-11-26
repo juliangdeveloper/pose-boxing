@@ -12,7 +12,7 @@ body {
 #app {
   display: grid;
   grid-template-columns: var(--left-pct, 34%) 8px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 8px max(calc(var(--cap-pct, 30%) + 12px), 152px);
+  grid-template-rows: minmax(0, 1fr) 8px calc(var(--cap-pct, 30%) + 12px);
   grid-template-areas: "top dh focus" "dv dh focus" "bottom dh focus";
   height: 100dvh;
   padding-top: var(--safe-top, 0px);
@@ -161,10 +161,6 @@ button:active { transform: scale(0.97); }
 #reset { width: 100%; }
 .hint { font-size: 11.5px; color: #9aa3b2; line-height: 1.4; margin: 6px 0 2px; }
 .muted { font-size: 11.5px; color: #9aa3b2; }
-.big-seconds { font-size: 28px; font-weight: 800; color: #ffffff; text-align: center; margin: 6px 0; }
-.tabs { display: flex; gap: 6px; margin-top: 4px; }
-.tab { flex: 1 1 50%; }
-.tab.active { background: #14532d; border-color: #22c55e; color: #dcffe8; }
 .web-row { gap: 6px; }
 .web-alert { font-size: 11.5px; color: #ffd9d9; background: #2a1414; border: 1px solid #7f3a3a; border-radius: 8px; padding: 6px 8px; margin-top: 8px; line-height: 1.4; }
 .action-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
@@ -178,12 +174,6 @@ button:active { transform: scale(0.97); }
 .key-chip { padding: 6px 9px; }
 .key-chip[aria-pressed="true"] { background: #14532d; border-color: #22c55e; color: #dcffe8; }
 .assign-preview { font-size: 12px; color: #ffffff; margin: 4px 0; min-height: 16px; }
-.custom-pose { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; border-top: 1px solid #171b26; padding: 7px 0; }
-.custom-pose:first-child { border-top: 0; }
-.custom-pose input[type="text"] { flex: 2 1 110px; }
-.custom-pose button { flex: 0 0 auto; padding: 5px 8px; font-size: 11.5px; }
-#custom-poses { margin-top: 6px; }
-#pose-editor { border-top: 1px solid #171b26; padding-top: 6px; margin-top: 6px; }
 #pose-name { width: 100%; }
 #saved-urls { border-top: 1px solid #171b26; margin-top: 6px; padding-top: 4px; }
 .saved-url { display: flex; align-items: center; gap: 6px; border-top: 1px solid #171b26; padding: 6px 0; }
@@ -195,15 +185,6 @@ button:active { transform: scale(0.97); }
 .profile-btns { gap: 5px; }
 .profile-btns button { flex: 1 1 auto; }
 #profile-name { width: 100%; }
-#detail {
-  position: absolute;
-  z-index: 3;
-  top: 8px;
-  right: 8px;
-  padding: 4px 10px;
-  font-size: 11px;
-}
-#detail[aria-pressed="true"] { background: #14532d; border-color: #22c55e; color: #dcffe8; }
 #sheet-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: #f8f7f2; color: #14161c; }
 #sheet-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid #d9d6cc; background: #efece2; min-height: 34px; }
 #sheet-held { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 5px; min-height: 20px; align-items: center; }
@@ -232,7 +213,9 @@ button:active { transform: scale(0.97); }
 #sheet-wrap { z-index: 2; }
 #web-wrap { z-index: 2; }
 #game-content { z-index: 1; }
-#capture #stage { flex: 1 1 118px; min-height: 60px; }
+#capture #stage { flex: 1 1 118px; min-height: 40px; }
+#controls .badge { margin-left: 4px; color: #9aa3b2; font-variant-numeric: tabular-nums; }
+#capture button.on, #controls button.on { border-color: #3ddc97; color: #3ddc97; }
 #version { margin-left: auto; font-size: 10.5px; color: #6b7280; }
 
 #stage {
@@ -242,46 +225,6 @@ button:active { transform: scale(0.97); }
   background: #000000;
   border-radius: 6px;
   overflow: hidden;
-}
-#stage video,
-#stage canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
-#video.mirrored { transform: scaleX(-1); }
-#stage-alert {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: 10px;
-  margin: 0;
-  max-width: calc(100% - 16px);
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(11, 13, 20, 0.86);
-  border: 1px solid #2a3040;
-  color: #e8ecf4;
-  font-size: 11.5px;
-  font-weight: 700;
-  text-align: center;
-  transform: translateX(-50%);
-  pointer-events: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#capture-status {
-  min-height: 16px;
-  font-size: 11.5px;
-  color: #9aa3b2;
-  padding: 4px 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 #game {
@@ -326,18 +269,6 @@ button:active { transform: scale(0.97); }
   text-align: center;
   line-height: 1.8;
 }
-.btn {
-  padding: 12px 42px;
-  font-size: clamp(1rem, 2.2vw, 1.3rem);
-  font-family: 'Arial Black', Arial, sans-serif;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  transition: all 0.2s;
-}
-.btn:active { transform: scale(0.95); }
 .btn-start {
   background: linear-gradient(180deg, #ff4444, #cc2222);
   color: #fff;
@@ -406,4 +337,111 @@ button:active { transform: scale(0.97); }
   #app [data-slot="focus"] { margin: 6px; }
   #focus-top { margin: 5px 0 0 11px; }
   #focus-bottom { margin: 5px 0 0 5px; }
+}
+
+#stage, dialog.sheet { --bg: #0f1115; --panel: #171a21; --panel-2: #20242d; --text: #f2f4f8; --muted: #9aa3b2; --line: #2a2f3a; --accent: #3ddc97; --accent-ink: #062014; --warn: #ffb547; --info: #5aa9ff; --radius: 14px; --bar-h: 44px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif; color: var(--text); }
+#stage button, dialog.sheet :is(button, input, select, textarea) { all: revert; box-sizing: border-box; font: inherit; color: inherit; }
+dialog.sheet, dialog.sheet :is(h2, p, ul, ol, form) { margin: revert; padding: revert; }
+#stage video, #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#stage video.mirrored { transform: scaleX(-1); }
+#stage .detail-btn { position: absolute; z-index: 5; top: 12px; right: 12px; width: 36px; height: 36px; padding: 6px; border-radius: 50%; border: 1px solid var(--line); background: rgba(23, 26, 33, 0.82); color: var(--text); cursor: pointer; }
+#stage .detail-btn svg { width: 100%; height: 100%; display: block; }
+#stage .detail-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#stage .stage-msg { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; background: rgba(15, 17, 21, 0.72); }
+#stage .stage-msg p { margin: 0; max-width: 34ch; line-height: 1.35; }
+#stage .stage-hint { color: var(--muted); font-size: 14px; }
+#stage .stage-alert { position: absolute; z-index: 2; left: 50%; bottom: 62px; margin: 0; max-width: calc(100% - 24px); padding: 6px 14px; border-radius: 999px; background: rgba(15, 17, 21, 0.82); border: 1px solid var(--line); color: var(--text); font-size: 14px; font-weight: 700; text-align: center; transform: translateX(-50%); pointer-events: none; }
+#stage .capture-banner { position: absolute; z-index: 2; top: 12px; left: 50%; width: min(calc(100% - 24px), 420px); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; padding: 10px 14px 12px 10px; border-radius: 16px; background: rgba(23, 26, 33, 0.9); border: 1px solid var(--line); transform: translateX(-50%); overflow: hidden; pointer-events: none; }
+#stage .capture-banner[data-state="holding"], #stage .capture-banner[data-state="countdown"], #stage .capture-banner[data-state="done"] { border-color: var(--accent); }
+#stage .capture-banner[data-state="failed"] { border-color: var(--warn); }
+#stage .capture-icon { width: 34px; height: 34px; padding: 4px; border-radius: 10px; background: var(--panel-2); color: var(--accent); }
+#stage .capture-icon svg { width: 100%; height: 100%; display: block; }
+#stage .capture-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#stage .capture-title { font-size: 16px; font-weight: 700; }
+#stage .capture-hint { font-size: 13px; color: var(--muted); }
+#stage .capture-hint:empty { display: none; }
+#stage .capture-hold { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent); transform-origin: left center; transform: scaleX(0); }
+#stage .countdown { position: absolute; z-index: 2; top: 50%; left: 50%; display: grid; place-items: center; width: 132px; height: 132px; border-radius: 50%; background: rgba(15, 17, 21, 0.55); border: 4px solid var(--accent); color: var(--text); font-size: 72px; font-weight: 800; font-variant-numeric: tabular-nums; transform: translate(-50%, -50%); pointer-events: none; }
+#stage .countdown.tick { animation: tick 1s ease-out both; }
+@keyframes tick {
+  0% { transform: translate(-50%, -50%) scale(1.25); opacity: 0.4; }
+  25% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(0.94); opacity: 1; }
+}
+dialog.sheet .btn { min-height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); font-size: 15px; font-weight: 600; cursor: pointer; }
+dialog.sheet .btn:disabled { opacity: 0.45; }
+dialog.sheet .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+dialog.sheet .btn-primary.on { background: #ff6b6b; border-color: #ff6b6b; color: #2a0505; }
+dialog.sheet .btn-ghost { min-height: 40px; background: transparent; border-color: var(--accent); color: var(--accent); }
+dialog.sheet { width: min(92vw, 460px); max-height: 86dvh; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text); }
+dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.6); }
+dialog.sheet .sheet-body { display: flex; flex-direction: column; gap: 8px; padding: 18px; }
+dialog.sheet h2 { margin: 0; font-size: 19px; }
+dialog.sheet .sheet-body p { margin: 0; font-size: 14px; line-height: 1.4; }
+dialog.sheet .tenue { color: var(--muted); font-size: 12px !important; }
+dialog.sheet .btn-danger { background: transparent; border-color: #ff6b6b; color: #ff6b6b; }
+dialog.sheet .btn-danger[data-confirm="true"] { background: #ff6b6b; color: #2a0505; }
+dialog.sheet .badge { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+dialog.lib { height: min(86dvh, 620px); }
+dialog.lib[open] { display: flex; }
+dialog.sheet .lib-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+dialog.sheet .lib-head { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px; }
+dialog.sheet .tabs { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; background: var(--panel-2); }
+dialog.sheet .tab { min-height: 36px; border: 0; border-radius: 9px; background: transparent; font-size: 15px; font-weight: 600; color: var(--muted); cursor: pointer; }
+dialog.sheet .tab[aria-selected="true"] { background: var(--panel); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+dialog.sheet .close-btn { flex: 0 0 auto; width: 36px; height: 36px; padding: 7px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; }
+dialog.sheet .close-btn svg { width: 100%; height: 100%; display: block; }
+dialog.sheet .lib-main { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 4px 14px 14px; }
+dialog.sheet .lib-foot { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+dialog.sheet .lib-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+dialog.sheet .btn-reset { width: 100%; min-height: 40px; background: transparent; }
+dialog.reset { width: min(92vw, 380px); }
+dialog.sheet .reset-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+dialog.sheet .lib-status { margin: 0; min-height: 18px; font-size: 13px; text-align: center; color: var(--accent); }
+dialog.sheet .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+dialog.sheet .item { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px 8px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); text-align: left; cursor: pointer; }
+dialog.sheet .thumb { flex: 0 0 auto; border-radius: 10px; background: var(--panel); }
+dialog.sheet .item-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-left: 4px; }
+dialog.sheet .item-name { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+dialog.sheet .item-sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+dialog.sheet .chev { flex: 0 0 auto; font-size: 22px; color: var(--muted); }
+dialog.sheet .empty { margin: 0; padding: 18px 6px; font-size: 15px; line-height: 1.45; color: var(--muted); text-align: center; }
+dialog.sheet .tenue-line { margin: 0; font-size: 13px; color: var(--muted); }
+dialog.sheet .add-btn { width: 100%; }
+dialog.sheet .edit-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+dialog.sheet .back-btn { flex: 0 0 auto; min-height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); font-size: 14px; font-weight: 600; cursor: pointer; }
+dialog.sheet .edit-title { min-width: 0; margin: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+dialog.sheet .pose-top { display: flex; gap: 12px; align-items: flex-start; }
+dialog.sheet .preview { flex: 0 0 auto; border-radius: 14px; background: var(--panel-2); }
+dialog.sheet .pose-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+dialog.sheet .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+dialog.sheet .field-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+dialog.sheet .field-hint { font-weight: 500; }
+dialog.sheet .input { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 16px; -webkit-user-select: text; user-select: text; }
+dialog.sheet .input:focus { outline: none; border-color: var(--accent); }
+dialog.sheet .textarea { resize: none; line-height: 1.35; }
+dialog.sheet .paste-area { flex: 1 1 auto; min-height: 160px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+dialog.sheet .edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+dialog.sheet .edit-actions > :only-child { grid-column: 1 / -1; }
+dialog.sheet .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+dialog.sheet .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 14px; font-weight: 600; }
+dialog.sheet .chip-step { padding-right: 2px; border-color: var(--accent); }
+dialog.sheet .chip-n { min-width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 800; }
+dialog.sheet .chip-x { width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
+dialog.sheet .chip-add { cursor: pointer; }
+dialog.sheet .chip-add:disabled { opacity: 0.4; }
+dialog.sheet .chip-empty { font-size: 14px; color: var(--muted); padding: 6px 0; }
+dialog.sheet .offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
+@media (min-width: 700px) and (min-height: 700px) {
+  #stage .countdown { width: 170px; height: 170px; font-size: 96px; }
+  #stage .capture-title { font-size: 18px; }
+  #stage .capture-hint { font-size: 14px; }
+  dialog.sheet .btn { min-height: 52px; font-size: 17px; }
+  dialog.sheet .list-btn { min-height: 46px; font-size: 16px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #stage .countdown { width: 104px; height: 104px; font-size: 56px; }
+  dialog.sheet .btn { min-height: 38px; font-size: 14px; }
+  dialog.sheet .list-btn { min-height: 36px; font-size: 14px; }
+  dialog.lib { height: 92dvh; }
 }
