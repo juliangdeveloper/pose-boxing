@@ -6,12 +6,12 @@
 <meta name="theme-color" content="#05060a">
 <meta name="description" content="BodyPad: tus poses y movimientos como teclas y toques para cualquier juego o web.">
 <title>BodyPad</title>
-<link rel="manifest" href="manifest.json?v=1.5.2">
-<link rel="icon" href="assets/icon.svg?v=1.5.2">
-<link rel="apple-touch-icon" href="assets/icon-180.png?v=1.5.2">
-<link rel="stylesheet" href="css/app.css?v=1.5.2">
+<link rel="manifest" href="manifest.json?v=1.6.0">
+<link rel="icon" href="assets/icon.svg?v=1.6.0">
+<link rel="apple-touch-icon" href="assets/icon-180.png?v=1.6.0">
+<link rel="stylesheet" href="css/app.css?v=1.6.0">
 <script>
-const GAME_VERSION = 'v1.5.2';
+const GAME_VERSION = 'v1.6.0';
 </script>
 </head>
 <body>
@@ -24,7 +24,9 @@ const GAME_VERSION = 'v1.5.2';
         <div class="collapse-body" id="body-poses">
           <div class="row">
             <button id="capture-pose" type="button" aria-pressed="false">Capturar</button>
+            <button id="capture-hand" type="button" aria-pressed="false">Gesto</button>
             <button id="lib-poses" type="button" aria-haspopup="dialog">Poses <span class="badge" id="poses-count">0</span></button>
+            <button id="lib-hands" type="button" aria-haspopup="dialog">Gestos <span class="badge" id="hands-count">0</span></button>
             <button id="lib-moves" type="button" aria-haspopup="dialog">Movimientos <span class="badge" id="moves-count">0</span></button>
           </div>
         </div>
@@ -108,6 +110,7 @@ const GAME_VERSION = 'v1.5.2';
   <button id="focus-bottom" class="focus-btn" type="button" data-target="bottom" aria-label="Enfocar panel"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <div id="divider-h" class="divider divider-h" role="separator" aria-label="Ajustar paneles" tabindex="0"></div>
   <div id="game" data-slot="focus">
+    <button id="btn-max" class="focus-btn max-btn" type="button" aria-label="Agrandar ventana" aria-pressed="false"><svg class="icon-expand" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="icon-restore" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H4v6M14 20h6v-6M20 4l-6 6M4 20l6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div id="dest-bar">
       <label for="dest-select">Destino</label>
       <select id="dest-select" aria-label="Destino"></select>
@@ -129,6 +132,6 @@ const GAME_VERSION = 'v1.5.2';
     </div>
   </div>
 </div>
-<script type="module" src="js/app.js?v=1.5.2"></script>
+<script type="module" src="js/app.js?v=1.6.0"></script>
 </body>
 </html>

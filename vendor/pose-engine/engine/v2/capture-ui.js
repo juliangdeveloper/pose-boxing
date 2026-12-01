@@ -119,10 +119,13 @@ export function mountCapture(host, options) {
     }
     const c = calibration.snapshot || { state: "waiting", progress: 0, missing: [] };
     const holding = c.state === "holding";
+    const missing = c.missing && c.missing.length ? c.missing : [];
     banner.dataset.state = holding ? "holding" : "waiting";
     bannerHold.style.transform = "scaleX(" + (holding ? c.progress : 0).toFixed(3) + ")";
     bannerTitle.textContent = holding ? texts.calHold : texts.calWait;
-    bannerHint.textContent = c.missing && c.missing.length ? texts.missing(c.missing) : holding ? texts.calHoldHint : texts.calWaitHint;
+    if (missing.length) bannerHint.textContent = texts.missing(missing);
+    else if (holding) bannerHint.textContent = Math.round((c.progress || 0) * 100) + "%" + (texts.calHoldHint ? " · " + texts.calHoldHint : "");
+    else bannerHint.textContent = texts.calWaitHint || "";
     return true;
   }
 
@@ -153,16 +156,21 @@ export function mountCapture(host, options) {
       return;
     }
     countdown.textContent = "";
+    const isHand = c.kind === "hand";
+    const waitTitle = isHand ? (texts.waitHand || texts.waitT) : texts.waitT;
+    const waitHint = isHand ? (texts.waitHandHint || texts.waitTHint) : texts.waitTHint;
+    const nextTitle = isHand ? (texts.waitHandNext || texts.waitTNext) : texts.waitTNext;
     if (c.state === "holding") {
       bannerTitle.textContent = texts.holdT;
       bannerHint.textContent = texts.waitTHint;
     } else if (note) {
       bannerTitle.textContent = note.text;
-      bannerHint.textContent = c.needsRelease ? texts.releaseT : texts.waitTNext;
+      bannerHint.textContent = c.needsRelease ? (isHand ? nextTitle : texts.releaseT) : nextTitle;
       banner.dataset.state = note.ok ? "done" : "failed";
     } else {
-      bannerTitle.textContent = c.needsRelease ? (s.capturedNote ? texts.releaseT : texts.releaseFirst) : texts.waitT;
-      bannerHint.textContent = texts.waitTHint;
+      bannerTitle.textContent = isHand ? waitTitle : (c.needsRelease ? (s.capturedNote ? texts.releaseT : texts.releaseFirst) : texts.waitT);
+      bannerHint.textContent = isHand && !c.needsRelease ? waitHint : texts.waitTHint;
+      if (isHand && c.needsRelease) bannerHint.textContent = waitHint;
     }
   }
 

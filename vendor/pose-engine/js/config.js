@@ -1,5 +1,5 @@
 export const APP_ID = "pose-engine";
-export const APP_VERSION = "0.8.1";
+export const APP_VERSION = "0.13.0";
 export const STATS_KEY = "pose-engine.stats";
 export const CAMERA_KEY = "pose-engine.camera";
 export const LENS_KEY = "pose-engine.lens";
@@ -44,11 +44,7 @@ export const GHOST_JOINT_PX = 3;
 export const GHOST_TOL_RATIO = 0.09;
 export const GHOST_ALPHA = 0.75;
 export const GHOST_MARGIN = 1.15;
-export const SIL_TORSO_RATIO = 0.6;
-export const SIL_ARM_RATIO = 0.3;
-export const SIL_LEG_RATIO = 0.36;
-export const SIL_HEAD_RATIO = 0.5;
-export const SIL_ALPHA = 0.55;
+export const SHADOW_ALPHA = 0.55;
 export const FADE_FLOOR = 0.18;
 export const OUTSIDE_FADE = 0.4;
 export const FRAME_MIN_HEIGHT = 0.45;
@@ -112,10 +108,15 @@ export const TEXT = Object.freeze({
   noPose: "Sin pose",
   noBody: "No se ve el cuerpo",
   near: "Cerca de",
+  noHand: "Sin mano",
+  handDetected: "Mano detectada",
   firstPose: "Pulsa Capturar para guardar tu primera pose.",
   firstMove: "Arma un movimiento en Movimientos.",
   waitT: "Haz la pose T para capturar",
   waitTHint: "Brazos rectos a los lados, a la altura de los hombros",
+  waitHand: "Toca la pantalla para capturar",
+  waitHandHint: "Muestra la mano que quieres guardar",
+  waitHandNext: "Toca la pantalla para capturar otra",
   waitTNext: "Haz la pose T para capturar otra",
   releaseT: "Baja los brazos para capturar otra",
   releaseFirst: "Baja los brazos y haz la pose T para capturar",
@@ -123,33 +124,37 @@ export const TEXT = Object.freeze({
   calibrateSkip: "Omitir",
   detail: "Detalle",
   calWait: "Haz la pose T",
-  calWaitHint: "",
-  calHold: "Quieto…",
-  calHoldHint: "",
+  calWaitHint: "Brazos rectos a la altura de los hombros, cuerpo completo en el cuadro",
+  calHold: "Quédate quieto",
+  calHoldHint: "sin moverte",
   calDone: "Calibrado",
   calPartial: "Se comparan solo las partes que se ven",
   missing: (parts) => {
-    const word = { leftArm: "tu brazo izquierdo", rightArm: "tu brazo derecho", leftLeg: "tu pierna izquierda", rightLeg: "tu pierna derecha" };
     const has = (p) => parts.indexOf(p) !== -1;
-    const list = [];
-    if (has("leftArm") && has("rightArm")) list.push("tus brazos");
-    else ["leftArm", "rightArm"].forEach((p) => { if (has(p)) list.push(word[p]); });
-    if (has("leftLeg") && has("rightLeg")) list.push("tus piernas");
-    else ["leftLeg", "rightLeg"].forEach((p) => { if (has(p)) list.push(word[p]); });
-    const plural = list.length > 1 || /^tus /.test(list[0] || "");
-    return (plural ? "No se ven " : "No se ve ") + list.join(" ni ");
+    const arms = has("leftArm") || has("rightArm");
+    const legs = has("leftLeg") || has("rightLeg");
+    if (arms && legs) return "Muestra las manos y las piernas";
+    if (arms) return "Muestra las manos";
+    if (legs) return "Muestra las piernas";
+    return "Muestra el cuerpo completo";
   },
   holdT: "Mantén la pose T",
   countdown: "Ponte en la pose",
   captured: "guardada",
   captureFailed: "No se vio el cuerpo. Vuelve a hacer la pose T.",
   posePrefix: "Pose",
+  handPrefix: "Gesto",
   movePrefix: "Movimiento",
+  poseType: "Pose",
+  handType: "Gesto de la mano",
+  moveType: "Movimiento",
   poses: "Poses",
+  gestures: "Gestos de la mano",
   moves: "Movimientos",
   emptyPoses: "Aún no hay poses. Pulsa Capturar, haz la pose T y, tras la cuenta de 3, quédate en la pose que quieres guardar.",
-  emptyMoves: "Un movimiento es una secuencia de poses. Por ejemplo, una flexión es Arriba y luego Abajo.",
-  needPoses: "Necesitas al menos dos poses capturadas.",
+  emptyGestures: "Aún no hay gestos de la mano. Toca la pantalla con la mano a la vista y, tras la cuenta de 3, se guarda el gesto que hagas.",
+  emptyMoves: "Un movimiento es una secuencia de poses y gestos de la mano. Por ejemplo, una flexión es Arriba y luego Abajo.",
+  needPoses: "Necesitas al menos dos poses o gestos capturados.",
   newMove: "Nuevo movimiento",
   copy: "Copiar datos",
   paste: "Pegar datos",
@@ -168,9 +173,18 @@ export const TEXT = Object.freeze({
   importAction: "Importar",
   name: "Nombre",
   description: "Descripción",
+  sessions: "Sesiones",
+  sessionsTitle: "Sesiones",
+  startSession: "Grabar sesión",
+  stopSession: "Parar grabación",
+  emptySessions: "Aún no hay sesiones. Pulsa Grabar sesión para registrar lo que detectes y pararla cuando quieras.",
+  emptyEntries: "Sin detecciones en esta sesión.",
+  sessionDefault: "Sesión",
+  detections: (n) => (n === 1 ? "1 detección" : n + " detecciones"),
+  entryTypes: Object.freeze({ pose: "Pose", gesto: "Gesto", movimiento: "Movimiento" }),
   sequence: "Secuencia",
-  sequenceHint: "Toca una pose para agregarla al final.",
-  sequenceEmpty: "Agrega al menos dos poses.",
+  sequenceHint: "Toca una pose o un gesto para agregarlo al final.",
+  sequenceEmpty: "Agrega al menos dos poses o gestos.",
   save: "Guardar",
   remove: "Eliminar",
   confirmRemove: "¿Eliminar?",
@@ -179,7 +193,6 @@ export const TEXT = Object.freeze({
   noDescription: "Sin descripción",
   removeStep: "Quitar",
   menu: "Movimientos",
-  menuEmpty: "Aún no hay movimientos que mostrar.",
   tooFar: "Aléjate un paso",
   tooNear: "Acércate",
   outFrame: "Entra en el cuadro",

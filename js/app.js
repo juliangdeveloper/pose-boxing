@@ -1,15 +1,16 @@
-import { createPoseEngine, SOURCE, STATUS, FACING, LENS, CAPTURE_STATE, CAPTURE_RESULT, CALIBRATION_RESULT, PREVIEW_JOINTS, normalizeSequence, validCalibration } from "../vendor/pose-engine/engine/v2/index.js?v=0.8.1";
-import { createPoseOverlay } from "../vendor/pose-engine/engine/v2/overlay-ui.js?v=0.8.1";
-import { mountCapture } from "../vendor/pose-engine/engine/v2/capture-ui.js?v=0.8.1";
-import { mountLibrary } from "../vendor/pose-engine/engine/v2/library-ui.js?v=0.8.1";
-import { mountReset } from "../vendor/pose-engine/engine/v2/reset-ui.js?v=0.8.1";
-import { CAMERA_KEY, LENS_KEY, CALIBRATION_KEY, DETAIL_KEY, DETAIL_ON, DETAIL_OFF, CALIBRATION_MAX, MAX_DPR, COLOR, TEXT, NAME_MAX, DESCRIPTION_MAX } from "../vendor/pose-engine/js/config.js?v=0.8.1";
-import { loadLibrary, saveLibrary, exportLibrary, parseImport, mergeLibrary, newId, nextName, playable, resetLibrary } from "../vendor/pose-engine/js/library.js?v=0.8.1";
-import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.5.2";
-import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.5.2";
-import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.5.2";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.5.2";
-import { createSheet } from "./sheet.js?v=1.5.2";
+import { createPoseEngine, SOURCE, STATUS, FACING, LENS, CAPTURE_STATE, CAPTURE_RESULT, CALIBRATION_RESULT, PREVIEW_JOINTS, HAND_PREVIEW_COUNT, HAND_BONES, normalizeSequence, validCalibration } from "../vendor/pose-engine/engine/v2/index.js?v=0.13.0";
+import { createPoseOverlay } from "../vendor/pose-engine/engine/v2/overlay-ui.js?v=0.13.0";
+import { mountCapture } from "../vendor/pose-engine/engine/v2/capture-ui.js?v=0.13.0";
+import { mountLibrary } from "../vendor/pose-engine/engine/v2/library-ui.js?v=0.13.0";
+import { mountHands } from "../vendor/pose-engine/engine/v2/hands-ui.js?v=0.13.0";
+import { mountReset } from "../vendor/pose-engine/engine/v2/reset-ui.js?v=0.13.0";
+import { CAMERA_KEY, LENS_KEY, CALIBRATION_KEY, DETAIL_KEY, DETAIL_ON, DETAIL_OFF, CALIBRATION_MAX, MAX_DPR, COLOR, TEXT, NAME_MAX, DESCRIPTION_MAX } from "../vendor/pose-engine/js/config.js?v=0.13.0";
+import { loadLibrary, saveLibrary, exportLibrary, parseImport, mergeLibrary, newId, nextName, playable, resetLibrary } from "../vendor/pose-engine/js/library.js?v=0.13.0";
+import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.6.0";
+import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, TOKEN_HAND, parseToken, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.6.0";
+import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.6.0";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.6.0";
+import { createSheet } from "./sheet.js?v=1.6.0";
 const SPEED_KEY = "pose-boxing.speed";
 const COLLAPSE_KEY = "pose-boxing.collapsed";
 const LAYOUT_KEY = "pose-boxing.layout";
@@ -114,10 +115,14 @@ const mappingEl = document.getElementById("mapping");
 const speedEl = document.getElementById("speed");
 const versionEl = document.getElementById("version");
 const captureBtn = document.getElementById("capture-pose");
+const captureHandBtn = document.getElementById("capture-hand");
 const posesBtn = document.getElementById("lib-poses");
+const handsBtn = document.getElementById("lib-hands");
 const movesBtn = document.getElementById("lib-moves");
 const posesCount = document.getElementById("poses-count");
+const handsCount = document.getElementById("hands-count");
 const movesCount = document.getElementById("moves-count");
+const maxBtn = document.getElementById("btn-max");
 const stageMsg = document.getElementById("stage-msg");
 const stageText = document.getElementById("stage-text");
 const stageHint = document.getElementById("stage-hint");
@@ -135,7 +140,6 @@ const sheetClear = document.getElementById("sheet-clear");
 const webFrame = document.getElementById("web-frame");
 const webWrap = document.getElementById("web-wrap");
 const webAlertEl = document.getElementById("web-alert");
-const gameContent = null;
 const detailBtn = document.getElementById("detail");
 function readKey(key, allowed, fallback) {
   try {
@@ -227,6 +231,11 @@ function touchPreviewText() {
   if (assignDraft.x === null || assignDraft.y === null) return TOUCH_NO_POINT;
   return "Toque " + Math.round(assignDraft.x * 100) + "% " + Math.round(assignDraft.y * 100) + "%";
 }
+function assignPreviewText() {
+  const base = assignDraft.kind === "touch" ? touchPreviewText() : (assignDraft.keys.length ? comboLabel(assignDraft.keys) : "Elige las teclas");
+  if (assignDraft.kind !== "touch" && !assignDraft.keys.length) return base;
+  return base + " · " + modeLabel(assignDraft);
+}
 const comboCapture = createComboCapture({
   onChange: (keys) => {
     assignDraft.keys = normalizeCombo(keys);
@@ -243,7 +252,7 @@ function refreshAssignPanel() {
   const row = mappingEl.querySelector('[data-token="' + assignToken + '"]');
   if (!row) return;
   const preview = row.querySelector(".assign-preview");
-  if (preview) preview.textContent = assignDraft.kind === "touch" ? touchPreviewText() : (assignDraft.keys.length ? comboLabel(assignDraft.keys) : "Elige las teclas");
+  if (preview) preview.textContent = assignPreviewText();
   const grid = row.querySelector(".key-grid");
   if (grid) {
     grid.querySelectorAll(".key-chip").forEach((chip) => {
@@ -312,8 +321,26 @@ function renderMapping() {
     syncSheetTouchMarkers();
     return;
   }
+  const groupLabels = { pose: "Poses", hand: "Gestos", movement: "Movimientos" };
+  let currentKind = null;
+  if (!list.length) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "Aún no hay poses, gestos ni movimientos. Captura algunos para mapearlos.";
+    mappingEl.appendChild(empty);
+  }
   list.forEach((item) => {
     const token = item.token;
+    const parsed = parseToken(token);
+    const kind = parsed ? parsed.kind : "pose";
+    if (kind !== currentKind) {
+      currentKind = kind;
+      const heading = document.createElement("h3");
+      heading.className = "mapping-group";
+      heading.dataset.group = kind;
+      heading.textContent = groupLabels[kind] || kind;
+      mappingEl.appendChild(heading);
+    }
     const wrap = document.createElement("div");
     wrap.className = "action";
     wrap.dataset.token = token;
@@ -422,7 +449,7 @@ function renderMapping() {
       }
       const preview = document.createElement("p");
       preview.className = "assign-preview";
-      preview.textContent = assignDraft.kind === "touch" ? touchPreviewText() : (assignDraft.keys.length ? comboLabel(assignDraft.keys) : "Elige las teclas");
+      preview.textContent = assignPreviewText();
       panel.appendChild(preview);
       const actionRow = document.createElement("div");
       actionRow.className = "row";
@@ -573,7 +600,6 @@ function updateChrome() {
   const sheet = destinationId === SHEET_ADAPTER_ID;
   sheetWrap.hidden = !sheet;
   webWrap.hidden = !web;
-  if (gameContent) gameContent.hidden = web || sheet;
   document.getElementById("game").classList.toggle("web", web);
   if (!web) showWebAlert("");
   destSelect.value = destinationId;
@@ -923,6 +949,10 @@ function renderCaptureUI(snapshot) {
     calibrationNote,
   });
 }
+const handsUI = mountHands(stage, {});
+function renderHands(snapshot) {
+  handsUI.render(snapshot || { state: "off" });
+}
 const THUMB_PX = 44;
 const THUMB_BONES = Object.freeze([
   ["left_shoulder", "right_shoulder"], ["left_hip", "right_hip"], ["left_shoulder", "left_hip"], ["right_shoulder", "right_hip"],
@@ -966,10 +996,17 @@ function drawThumb(el, pts, size) {
     c.fill();
   }
 }
+function bodyPoses(list) {
+  return (list || []).filter((p) => p.kind !== "hand");
+}
+function handPoses(list) {
+  return (list || []).filter((p) => p.kind === "hand");
+}
 function syncEngine() {
   engine.setPoses(library.poses);
   engine.setMovements(library.movements);
-  posesCount.textContent = String(library.poses.length);
+  posesCount.textContent = String(bodyPoses(library.poses).length);
+  handsCount.textContent = String(handPoses(library.poses).length);
   movesCount.textContent = String(library.movements.length);
   if (focusId && !library.movements.some((m) => m.id === focusId)) focusId = null;
 }
@@ -1002,6 +1039,7 @@ const libraryUI = mountLibrary(document.body, {
   texts: TEXT,
 });
 posesBtn.addEventListener("click", () => libraryUI.open("poses"));
+handsBtn.addEventListener("click", () => libraryUI.open("hands"));
 movesBtn.addEventListener("click", () => libraryUI.open("moves"));
 function showMessage(text, hint) {
   stageText.textContent = text;
@@ -1115,10 +1153,17 @@ function stopAll() {
   setRunning(false);
   lastFrame = null;
   overlay.clear();
+  renderHands({ state: "off" });
   showMessage(TEXT.idle, TEXT.idleHint);
 }
-function addCapturedPose(features) {
-  const pose = Object.assign({ id: newId("p-"), name: nextName(library.poses, TEXT.posePrefix), description: "", createdAt: new Date().toISOString() }, features);
+function addCapturedPose(features, kind) {
+  const isHand = kind === "hand";
+  const list = isHand ? handPoses(library.poses) : bodyPoses(library.poses);
+  const pose = Object.assign({ id: newId("p-"), name: nextName(list, isHand ? TEXT.handPrefix : TEXT.posePrefix), description: "", createdAt: new Date().toISOString() }, features);
+  if (isHand) {
+    pose.kind = "hand";
+    pose.alt = true;
+  }
   library.poses.push(pose);
   commit();
   refreshMappingItems();
@@ -1132,11 +1177,12 @@ engine.on("frame", (frame) => {
   lastFrame = frame;
   overlay.draw(frame);
   overlay.updateAlert(frame, running);
+  renderHands(frame.hands);
   renderCaptureUI(frame.capture);
 });
 engine.on("capture", (c) => {
   if (c.result === CAPTURE_RESULT.CAPTURED) {
-    const pose = addCapturedPose(c.features);
+    const pose = addCapturedPose(c.features, c.kind);
     capturedNote = { at: performance.now(), ok: true, text: pose.name + " " + TEXT.captured };
   } else if (c.result === CAPTURE_RESULT.NO_BODY) {
     capturedNote = { at: performance.now(), ok: false, text: TEXT.captureFailed };
@@ -1163,6 +1209,10 @@ camBtn.addEventListener("click", () => {
   if (running && source === SOURCE.CAMERA) stopAll();
   else startCamera();
 });
+function activeCaptureKind() {
+  const f = engine.lastFrame();
+  return engine.capturing() && f && f.capture ? f.capture.kind : "body";
+}
 captureBtn.addEventListener("click", async () => {
   if (pendingCapture) {
     pendingCapture = false;
@@ -1170,8 +1220,11 @@ captureBtn.addEventListener("click", async () => {
     return;
   }
   if (engine.capturing()) {
+    if (activeCaptureKind() === "body") {
+      engine.cancelCapture();
+      return;
+    }
     engine.cancelCapture();
-    return;
   }
   capturedNote = null;
   if (!running && !(await startCamera())) return;
@@ -1182,6 +1235,33 @@ captureBtn.addEventListener("click", async () => {
   }
   engine.startCapture();
   renderCaptureUI({ state: CAPTURE_STATE.WAITING, needsRelease: false, holdProgress: 0, seconds: 0 });
+});
+async function touchHandCapture() {
+  if (!running && !(await startCamera())) return;
+  if (engine.calibrating()) engine.cancelCalibration();
+  if (!engine.capturing()) {
+    engine.startHandCapture();
+    renderCaptureUI({ state: CAPTURE_STATE.WAITING, kind: "hand", needsRelease: false, holdProgress: 0, seconds: 0 });
+  }
+  engine.touch();
+}
+stage.addEventListener("pointerdown", (e) => {
+  if (e.target && e.target.closest && e.target.closest("button")) return;
+  void touchHandCapture();
+}, false);
+captureHandBtn.addEventListener("click", async () => {
+  if (engine.capturing()) {
+    if (activeCaptureKind() === "hand") {
+      engine.cancelCapture();
+      return;
+    }
+    engine.cancelCapture();
+  }
+  capturedNote = null;
+  if (!running && !(await startCamera())) return;
+  if (engine.calibrating()) engine.cancelCalibration();
+  engine.startHandCapture();
+  renderCaptureUI({ state: CAPTURE_STATE.WAITING, kind: "hand", needsRelease: false, holdProgress: 0, seconds: 0 });
 });
 calibrateBtn.addEventListener("click", async () => {
   if (engine.calibrating()) {
@@ -1263,13 +1343,14 @@ function validSlots(raw) {
   return slots;
 }
 function readLayout() {
-  const fallback = { slots: { ...LAYOUT_SLOTS_DEFAULT }, left: LAYOUT_LEFT_DEFAULT, capture: LAYOUT_CAP_DEFAULT };
+  const fallback = { slots: { ...LAYOUT_SLOTS_DEFAULT }, left: LAYOUT_LEFT_DEFAULT, capture: LAYOUT_CAP_DEFAULT, maximized: false };
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch (e) { raw = null; }
   if (!raw || typeof raw !== "object") return fallback;
   let slots = validSlots(raw.slots);
   let left = clampLayout(raw.left, LAYOUT_LEFT_DEFAULT);
   const capture = clampLayout(raw.capture, LAYOUT_CAP_DEFAULT);
+  const maximized = raw.maximized === true;
   if (!slots) {
     if (raw.big === "camera") {
       slots = { top: "controls", bottom: "game", focus: "capture" };
@@ -1278,7 +1359,7 @@ function readLayout() {
       slots = { ...LAYOUT_SLOTS_DEFAULT };
     }
   }
-  return { slots, left, capture };
+  return { slots, left, capture, maximized };
 }
 let layout = readLayout();
 function saveLayout() {
@@ -1292,6 +1373,10 @@ function applyLayout() {
     const el = document.getElementById(layout.slots[slot]);
     if (el && el.dataset.slot !== slot) el.dataset.slot = slot;
   }
+  const appEl = document.getElementById("app");
+  const on = !!layout.maximized;
+  if (appEl) appEl.dataset.max = on ? "game" : "";
+  if (maxBtn) maxBtn.setAttribute("aria-pressed", String(on));
 }
 function postRectSoon() {
   if (isNative() && isWebAdapter(adapter)) postNativeRect();
@@ -1319,10 +1404,13 @@ function setupDivider(el, horizontal) {
     const appW = appEl ? appEl.clientWidth || 1 : 1;
     const leftH = appEl ? appEl.clientHeight || 1 : 1;
     function onMove(ev) {
+      const portrait = window.matchMedia("(orientation: portrait) and (min-width: 640px)").matches;
       if (horizontal) {
-        layout.left = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startLeft + ((ev.clientX - startX) / appW) * PERCENT));
+        const delta = portrait ? ((ev.clientY - startY) / leftH) * PERCENT : ((ev.clientX - startX) / appW) * PERCENT;
+        layout.left = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startLeft + delta));
       } else {
-        layout.capture = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startCap - ((ev.clientY - startY) / leftH) * PERCENT));
+        const delta = portrait ? ((ev.clientX - startX) / appW) * PERCENT : ((startY - ev.clientY) / leftH) * PERCENT;
+        layout.capture = Math.min(LAYOUT_MAX, Math.max(LAYOUT_MIN, startCap + delta));
       }
       applyLayout();
       if (isNative() && isWebAdapter(adapter)) postNativeRect();
@@ -1340,8 +1428,15 @@ function setupDivider(el, horizontal) {
   });
 }
 for (const btn of document.querySelectorAll(".focus-btn")) {
+  if (btn.id === "btn-max") continue;
   btn.addEventListener("click", () => focusSlot(btn.dataset.target));
 }
+maxBtn.addEventListener("click", () => {
+  layout.maximized = !layout.maximized;
+  saveLayout();
+  applyLayout();
+  postRectSoon();
+});
 setupDivider(document.getElementById("divider-h"), true);
 setupDivider(document.getElementById("divider-v"), false);
 applyLayout();
