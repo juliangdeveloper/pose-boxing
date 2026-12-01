@@ -2,7 +2,7 @@
 
 BodyPad convierte tus poses, gestos de la mano y movimientos en teclas y toques para controlar cualquier juego o web, con [pose-engine](https://juliangdeveloper.github.io/pose-engine/). App web (HTML, JS) con tres ventanas: controles, cámara y destino. En horizontal los controles van a la izquierda y el destino a la derecha; en el iPad en vertical la ventana principal queda arriba y los dos paneles abajo.
 
-Versión v1.6.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
+Versión v1.6.1. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
 
 <img src="assets/screenshot.png" alt="pantalla de BodyPad" width="640">
 

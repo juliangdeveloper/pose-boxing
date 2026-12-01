@@ -1,6 +1,6 @@
-import { TRIGGER, cloneCombo, defaultCombosFor, getAdapter, originOfUrl, hostnameOfUrl, normalizeUrl } from "./adapters.js?v=1.6.0";
-import { normalizeCombo } from "./keys.js?v=1.6.0";
-import { isTouchAction, normalizeTouch } from "./touch.js?v=1.6.0";
+import { TRIGGER, cloneCombo, defaultCombosFor, getAdapter, originOfUrl, hostnameOfUrl, normalizeUrl } from "./adapters.js?v=1.6.1";
+import { normalizeCombo } from "./keys.js?v=1.6.1";
+import { isTouchAction, normalizeTouch } from "./touch.js?v=1.6.1";
 export const MAPPING_KEY_PREFIX = "pose-boxing.mapping.";
 export const LEGACY_MAPPING_KEY = "pose-boxing.mapping";
 export const PROFILES_KEY = "pose-boxing.profiles";
