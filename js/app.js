@@ -1,16 +1,16 @@
-import { createPoseEngine, SOURCE, STATUS, FACING, LENS, CAPTURE_STATE, CAPTURE_RESULT, CALIBRATION_RESULT, PREVIEW_JOINTS, HAND_PREVIEW_COUNT, HAND_BONES, normalizeSequence, validCalibration } from "../vendor/pose-engine/engine/v2/index.js?v=0.13.0";
-import { createPoseOverlay } from "../vendor/pose-engine/engine/v2/overlay-ui.js?v=0.13.0";
-import { mountCapture } from "../vendor/pose-engine/engine/v2/capture-ui.js?v=0.13.0";
-import { mountLibrary } from "../vendor/pose-engine/engine/v2/library-ui.js?v=0.13.0";
-import { mountHands } from "../vendor/pose-engine/engine/v2/hands-ui.js?v=0.13.0";
-import { mountReset } from "../vendor/pose-engine/engine/v2/reset-ui.js?v=0.13.0";
-import { CAMERA_KEY, LENS_KEY, CALIBRATION_KEY, DETAIL_KEY, DETAIL_ON, DETAIL_OFF, CALIBRATION_MAX, MAX_DPR, COLOR, TEXT, NAME_MAX, DESCRIPTION_MAX } from "../vendor/pose-engine/js/config.js?v=0.13.0";
-import { loadLibrary, saveLibrary, exportLibrary, parseImport, mergeLibrary, newId, nextName, playable, resetLibrary } from "../vendor/pose-engine/js/library.js?v=0.13.0";
-import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.6.1";
-import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, TOKEN_HAND, parseToken, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.6.1";
-import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.6.1";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.6.1";
-import { createSheet } from "./sheet.js?v=1.6.1";
+import { createPoseEngine, SOURCE, STATUS, FACING, LENS, CAPTURE_STATE, CAPTURE_RESULT, CALIBRATION_RESULT, PREVIEW_JOINTS, HAND_PREVIEW_COUNT, HAND_BONES, normalizeSequence, validCalibration, isStaleFeatures } from "../vendor/pose-engine/engine/v2/index.js?v=0.16.0";
+import { createPoseOverlay } from "../vendor/pose-engine/engine/v2/overlay-ui.js?v=0.16.0";
+import { mountCapture } from "../vendor/pose-engine/engine/v2/capture-ui.js?v=0.16.0";
+import { mountLibrary } from "../vendor/pose-engine/engine/v2/library-ui.js?v=0.16.0";
+import { mountHands } from "../vendor/pose-engine/engine/v2/hands-ui.js?v=0.16.0";
+import { mountReset } from "../vendor/pose-engine/engine/v2/reset-ui.js?v=0.16.0";
+import { CAMERA_KEY, LENS_KEY, CALIBRATION_KEY, DETAIL_KEY, DETAIL_ON, DETAIL_OFF, CALIBRATION_MAX, MAX_DPR, COLOR, TEXT, NAME_MAX, DESCRIPTION_MAX } from "../vendor/pose-engine/js/config.js?v=0.16.0";
+import { loadLibrary, saveLibrary, exportLibrary, parseImport, mergeLibrary, newId, nextName, playable, resetLibrary } from "../vendor/pose-engine/js/library.js?v=0.16.0";
+import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.7.0";
+import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, TOKEN_HAND, parseToken, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.7.0";
+import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.7.0";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.7.0";
+import { createSheet } from "./sheet.js?v=1.7.0";
 const SPEED_KEY = "pose-boxing.speed";
 const COLLAPSE_KEY = "pose-boxing.collapsed";
 const LAYOUT_KEY = "pose-boxing.layout";
@@ -308,6 +308,20 @@ function saveAssign(token) {
   renderMapping();
   syncSheetTouchMarkers();
 }
+function staleForToken(token) {
+  const parsed = parseToken(token);
+  if (!parsed) return false;
+  if (parsed.kind === "movement") {
+    const move = library.movements.find((m) => m.id === parsed.id);
+    if (!move) return false;
+    return (move.sequence || []).some((id) => {
+      const p = library.poses.find((q) => q.id === id);
+      return p && isStaleFeatures(p);
+    });
+  }
+  const pose = library.poses.find((p) => p.id === parsed.id);
+  return !!pose && isStaleFeatures(pose);
+}
 function renderMapping() {
   mappingEl.textContent = "";
   const list = items();
@@ -349,6 +363,13 @@ function renderMapping() {
     const name = document.createElement("span");
     name.className = "action-name";
     name.textContent = item.name;
+    if (staleForToken(token)) {
+      const tag = document.createElement("span");
+      tag.className = "stale-tag";
+      tag.textContent = TEXT.staleTag || "Recapturar";
+      tag.title = TEXT.staleHint || "";
+      name.appendChild(tag);
+    }
     const comboSpan = document.createElement("span");
     comboSpan.className = "combo-text";
     comboSpan.textContent = comboText(token);
@@ -1129,6 +1150,7 @@ function setRunning(on, src) {
 async function startCamera() {
   if (busy) return false;
   busy = true;
+  try { engine.requestGravity(); } catch (e) {}
   showMessage(TEXT.loading, TEXT.idleHint);
   try {
     await engine.start({ source: SOURCE.CAMERA });

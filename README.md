@@ -6,7 +6,7 @@
 
 App web con tres ventanas: controles, cámara y destino. En horizontal los controles van a la izquierda y el destino a la derecha; en el iPad en vertical la ventana principal queda arriba y los dos paneles abajo.
 
-Versión v1.6.1. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
+Versión v1.7.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
 
 <img src="assets/screenshot.png" alt="pantalla de BodyPad" width="640">
 
@@ -44,7 +44,7 @@ JavaScript vanilla y PWA, con MediaPipe a través de pose-engine vendorizado. Si
 
 ## Créditos
 
-1. pose-engine, [MIT](https://github.com/juliangdeveloper/pose-engine) — motor de poses, gestos y movimientos, vendorizado en `vendor/pose-engine` (versión 0.13.0, commit 54ca1db), con su configuración, su biblioteca y sus módulos de visor, captura, gestos y biblioteca.
+1. pose-engine, [MIT](https://github.com/juliangdeveloper/pose-engine) — motor de poses, gestos y movimientos, vendorizado en `vendor/pose-engine` (versión 0.16.0, commit d490146), con su configuración, su biblioteca y sus módulos de visor, captura, gestos y biblioteca.
 
 ---
 

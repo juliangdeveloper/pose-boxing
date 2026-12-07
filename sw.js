@@ -1,6 +1,6 @@
 const PREFIX = "pose-boxing-";
-const CACHE = PREFIX + "v1.6.1";
-const RUNTIME = PREFIX + "runtime-v1.6.1";
+const CACHE = PREFIX + "v1.7.0";
+const RUNTIME = PREFIX + "runtime-v1.7.0";
 const RUNTIME_HOSTS = ["cdn.jsdelivr.net", "storage.googleapis.com"];
 const ASSETS = [
   "./",
@@ -12,6 +12,7 @@ const ASSETS = [
   "./js/keys.js",
   "./js/sheet.js",
   "./js/touch.js",
+  "./vendor/pose-engine/engine/v2/background.js",
   "./vendor/pose-engine/engine/v2/calibration.js",
   "./vendor/pose-engine/engine/v2/camera.js",
   "./vendor/pose-engine/engine/v2/capture-ui.js",
@@ -20,6 +21,9 @@ const ASSETS = [
   "./vendor/pose-engine/engine/v2/detector.js",
   "./vendor/pose-engine/engine/v2/features.js",
   "./vendor/pose-engine/engine/v2/grading.js",
+  "./vendor/pose-engine/engine/v2/gravity.js",
+  "./vendor/pose-engine/engine/v2/hands-ui.js",
+  "./vendor/pose-engine/engine/v2/hands.js",
   "./vendor/pose-engine/engine/v2/index.js",
   "./vendor/pose-engine/engine/v2/landmarks.js",
   "./vendor/pose-engine/engine/v2/library-ui.js",
@@ -32,6 +36,7 @@ const ASSETS = [
   "./vendor/pose-engine/engine/v2/reset-ui.js",
   "./vendor/pose-engine/engine/v2/smoothing.js",
   "./vendor/pose-engine/engine/v2/version.txt",
+  "./vendor/pose-engine/engine/v2/zcorrect.js",
   "./vendor/pose-engine/js/config.js",
   "./vendor/pose-engine/js/library.js",
   "./vendor/pose-engine/js/defaults.js",

@@ -1,4 +1,4 @@
-import { TRIGGER } from "./adapters.js?v=1.6.1";
+import { TRIGGER } from "./adapters.js?v=1.7.0";
 export const TOUCH_POINTER_ID = 1;
 export function isTouchAction(value) {
   return !!value && typeof value === "object" && !Array.isArray(value) && value.touch === true;
