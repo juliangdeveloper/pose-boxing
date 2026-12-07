@@ -1,6 +1,10 @@
-# BodyPad
+# 🎮 BodyPad
 
-BodyPad convierte tus poses, gestos de la mano y movimientos en teclas y toques para controlar cualquier juego o web, con [pose-engine](https://juliangdeveloper.github.io/pose-engine/). App web (HTML, JS) con tres ventanas: controles, cámara y destino. En horizontal los controles van a la izquierda y el destino a la derecha; en el iPad en vertical la ventana principal queda arriba y los dos paneles abajo.
+> Controla cualquier juego o web con tu cuerpo: tus poses, gestos de la mano y movimientos se convierten en teclas y toques, con [pose-engine](https://juliangdeveloper.github.io/pose-engine/).
+
+**[▶ Probar la demo](https://juliangdeveloper.github.io/pose-boxing/)**
+
+App web con tres ventanas: controles, cámara y destino. En horizontal los controles van a la izquierda y el destino a la derecha; en el iPad en vertical la ventana principal queda arriba y los dos paneles abajo.
 
 Versión v1.6.1. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
 
@@ -34,6 +38,16 @@ Por defecto el área de destino muestra la hoja de texto: cada tecla que dispara
 
 El panel de cámara es la vista de detección de pose-engine: cámara, sombra sobre el jugador, calibración con la pose T, avisos de distancia, encuadre y luz, y el botón de modo detallado. Cámara la enciende o apaga y Calibrar repite la calibración, que se guarda por cámara. Cuando detecta un movimiento muestra su nombre sobre el jugador y cuenta las repeticiones.
 
+## Stack
+
+JavaScript vanilla y PWA, con MediaPipe a través de pose-engine vendorizado. Sin dependencias de npm.
+
 ## Créditos
 
 1. pose-engine, [MIT](https://github.com/juliangdeveloper/pose-engine) — motor de poses, gestos y movimientos, vendorizado en `vendor/pose-engine` (versión 0.13.0, commit 54ca1db), con su configuración, su biblioteca y sus módulos de visor, captura, gestos y biblioteca.
+
+---
+
+Más proyectos: https://juliangdeveloper.github.io/
+
+Hecho con ❤️ y 🎮
