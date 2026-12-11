@@ -6,7 +6,7 @@
 
 App web con tres ventanas: controles, cámara y destino. En horizontal los controles van a la izquierda y el destino a la derecha; en el iPad en vertical la ventana principal queda arriba y los dos paneles abajo.
 
-Versión v1.7.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
+Versión v1.8.0. Se muestra en la app y viaja en el caché del service worker, el manifest y cada `?v=`.
 
 <img src="assets/screenshot.png" alt="pantalla de BodyPad" width="640">
 
@@ -28,7 +28,7 @@ En Poses, Capturar guarda tu pose actual tras la pose T y una cuenta de 3. Gesto
 
 ## Mapeo
 
-El mapeo empieza vacío: cada pose, gesto o movimiento se asigna a cualquier tecla o combinación (Shift+W, Ctrl+Espacio, varias teclas a la vez) o a un toque que colocas tocando el área de destino, con modo Pulsar (una pulsación) o Mantener (mientras dure la pose o el gesto). Pulsa Asignar y presiona la combinación en el teclado, o toca las teclas de la lista (pensada para iPhone/iPad sin teclado). Los mapeos se guardan como perfiles con nombre: crear, renombrar, duplicar y eliminar. Cada destino usa su propio perfil y recuerda la última elección.
+El mapeo empieza vacío: cada pose, gesto o movimiento se asigna a cualquier tecla o combinación (Shift+W, Ctrl+Espacio, varias teclas a la vez) o a un toque que colocas tocando el área de destino, con modo Pulsar (una pulsación) o Mantener (mientras dure la pose o el gesto). Desde una pose también puedes crear un Toque analógico: eliges qué ángulo de articulación mueve el eje X y cuál el eje Y de tu joystick táctil, colocas su centro sobre el joystick, y BodyPad desplaza el toque en proporción a cuánto se mueve ese ángulo desde la pose guardada, con zona muerta, rango, inversión y radio ajustables. Pulsa Asignar y presiona la combinación en el teclado, o toca las teclas de la lista (pensada para iPhone/iPad sin teclado). Los mapeos se guardan como perfiles con nombre: crear, renombrar, duplicar y eliminar. Cada destino usa su propio perfil y recuerda la última elección.
 
 ## Destino
 

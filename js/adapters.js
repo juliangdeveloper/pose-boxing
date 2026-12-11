@@ -1,5 +1,5 @@
-import { keyForCode, normalizeCombo } from "./keys.js?v=1.7.0";
-import { dispatchTouchAt, normalizeTouch } from "./touch.js?v=1.7.0";
+import { keyForCode, normalizeCombo } from "./keys.js?v=1.8.0";
+import { dispatchTouchAt, normalizeAnalog, normalizeTouch } from "./touch.js?v=1.8.0";
 export const TARGET = Object.freeze({ DOCUMENT: "document", IFRAME: "iframe" });
 export const TRIGGER = Object.freeze({ PRESS: "press", HOLD: "hold" });
 export const NATIVE_HANDLER = "poseBoxing";
@@ -240,6 +240,7 @@ export function createComboDispatcher(options) {
   const opts = Object.assign({ getFrame: null, onUnreachable: null, getAreaEl: null }, options || {});
   const held = new Set();
   const heldTouch = new Set();
+  const heldAnalog = new Map();
   function native() {
     return isNativeBridge();
   }
@@ -407,6 +408,29 @@ export function createComboDispatcher(options) {
   }
   function releaseAll(adapter) {
     if (adapter) {
+      const prefix = adapter.id + ":";
+      const aHeld = Array.from(heldAnalog.keys()).filter((key) => key.indexOf(prefix) === 0);
+      aHeld.forEach((key) => {
+        const parsed = heldAnalog.get(key);
+        heldAnalog.delete(key);
+        try {
+          if (!parsed) return;
+          if (isWebAdapter(adapter) && native()) {
+            nativePost(undefined, { type: "touch", phase: "up", tap: false, x: parsed.x, y: parsed.y });
+          } else if (!isWebAdapter(adapter)) {
+            const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;
+            if (area && typeof area.getBoundingClientRect === "function") {
+              const r = area.getBoundingClientRect();
+              dispatchTouchAt(window, r.left + parsed.x * r.width, r.top + parsed.y * r.height, "up", false);
+            }
+          } else if (reachable(adapter)) {
+            const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
+            if (frame) dispatchWebTouch(frame, parsed, "up", false);
+          }
+        } catch (e) {}
+      });
+    }
+    if (adapter) {
       const tPrefix = adapter.id + ":";
       const tHeld = Array.from(heldTouch).filter((key) => key.indexOf(tPrefix) === 0);
       tHeld.forEach((key) => {
@@ -538,8 +562,51 @@ export function createComboDispatcher(options) {
     const upOk = dispatchTouchAt(window, cx, cy, "up", true);
     return downOk && upOk;
   }
+  function analogKey(adapter, key) {
+    return adapter.id + ":" + String(key);
+  }
+  function analogPointOf(adapter, phase, pt) {
+    if (isWebAdapter(adapter) && native()) {
+      return nativePost(undefined, { type: "touch", phase, tap: false, x: pt.x, y: pt.y });
+    }
+    if (!reachable(adapter)) return false;
+    if (isWebAdapter(adapter)) {
+      const frame = typeof opts.getFrame === "function" ? opts.getFrame() : null;
+      if (!frame) return false;
+      return dispatchWebTouch(frame, pt, phase, false);
+    }
+    const area = typeof opts.getAreaEl === "function" ? opts.getAreaEl() : null;
+    if (!area || typeof area.getBoundingClientRect !== "function") return false;
+    const r = area.getBoundingClientRect();
+    return dispatchTouchAt(window, r.left + pt.x * r.width, r.top + pt.y * r.height, phase, false);
+  }
+  function analogStart(adapter, key, pt) {
+    if (!adapter || !key || !pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return false;
+    const full = analogKey(adapter, key);
+    if (heldAnalog.has(full)) return false;
+    const point = { x: Math.min(1, Math.max(0, pt.x)), y: Math.min(1, Math.max(0, pt.y)) };
+    heldAnalog.set(full, point);
+    return analogPointOf(adapter, "down", point);
+  }
+  function analogMove(adapter, key, pt) {
+    if (!adapter || !key || !pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return false;
+    const full = analogKey(adapter, key);
+    if (!heldAnalog.has(full)) return false;
+    const point = { x: Math.min(1, Math.max(0, pt.x)), y: Math.min(1, Math.max(0, pt.y)) };
+    heldAnalog.set(full, point);
+    return analogPointOf(adapter, "move", point);
+  }
+  function analogEnd(adapter, key, pt) {
+    if (!adapter || !key) return false;
+    const full = analogKey(adapter, key);
+    if (!heldAnalog.has(full)) return false;
+    const last = heldAnalog.get(full) || { x: 0, y: 0 };
+    heldAnalog.delete(full);
+    const point = pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) ? { x: Math.min(1, Math.max(0, pt.x)), y: Math.min(1, Math.max(0, pt.y)) } : last;
+    return analogPointOf(adapter, "up", point);
+  }
   function touchHeldCount() {
     return heldTouch.size;
   }
-  return { keyDown, keyUp, pulse, releaseAll, heldCount, touchDown, touchUp, touchPulse, touchHeldCount };
+  return { keyDown, keyUp, pulse, releaseAll, heldCount, touchDown, touchUp, touchPulse, touchHeldCount, analogStart, analogMove, analogEnd };
 }

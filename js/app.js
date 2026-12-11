@@ -1,4 +1,4 @@
-import { createPoseEngine, SOURCE, STATUS, FACING, LENS, CAPTURE_STATE, CAPTURE_RESULT, CALIBRATION_RESULT, PREVIEW_JOINTS, HAND_PREVIEW_COUNT, HAND_BONES, normalizeSequence, validCalibration, isStaleFeatures } from "../vendor/pose-engine/engine/v2/index.js?v=0.16.0";
+import { createPoseEngine, SOURCE, STATUS, FACING, LENS, CAPTURE_STATE, CAPTURE_RESULT, CALIBRATION_RESULT, PREVIEW_JOINTS, HAND_PREVIEW_COUNT, HAND_BONES, normalizeSequence, validCalibration, isStaleFeatures, jointAngles, targetJointAngles } from "../vendor/pose-engine/engine/v2/index.js?v=0.16.0";
 import { createPoseOverlay } from "../vendor/pose-engine/engine/v2/overlay-ui.js?v=0.16.0";
 import { mountCapture } from "../vendor/pose-engine/engine/v2/capture-ui.js?v=0.16.0";
 import { mountLibrary } from "../vendor/pose-engine/engine/v2/library-ui.js?v=0.16.0";
@@ -6,11 +6,11 @@ import { mountHands } from "../vendor/pose-engine/engine/v2/hands-ui.js?v=0.16.0
 import { mountReset } from "../vendor/pose-engine/engine/v2/reset-ui.js?v=0.16.0";
 import { CAMERA_KEY, LENS_KEY, CALIBRATION_KEY, DETAIL_KEY, DETAIL_ON, DETAIL_OFF, CALIBRATION_MAX, MAX_DPR, COLOR, TEXT, NAME_MAX, DESCRIPTION_MAX } from "../vendor/pose-engine/js/config.js?v=0.16.0";
 import { loadLibrary, saveLibrary, exportLibrary, parseImport, mergeLibrary, newId, nextName, playable, resetLibrary } from "../vendor/pose-engine/js/library.js?v=0.16.0";
-import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.7.0";
-import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, TOKEN_HAND, parseToken, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.7.0";
-import { isTouchAction, normalizeTouch, pointInRect } from "./touch.js?v=1.7.0";
-import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.7.0";
-import { createSheet } from "./sheet.js?v=1.7.0";
+import { SHEET_ADAPTER_ID, URL_DEST_PREFIX, getAdapter, isWebAdapter, isHoldCombo, createComboDispatcher, normalizeUrl, originOfUrl, hostnameOfUrl, makeWebAdapter, isIframeReachable, isModifierCode, MODIFIER_ORDER, TRIGGER, isNativeBridge, nativeRectOf, nativePost } from "./adapters.js?v=1.8.0";
+import { itemsForLibrary, comboFor, actionFor, setAction, removeAction, setCombo, removeCombo, TOKEN_POSE, TOKEN_HAND, parseToken, migrateLegacy, loadProfiles, saveProfiles, loadSavedUrls, saveSavedUrls, loadDestProfiles, saveDestProfiles, activeProfileFor, setActiveProfileFor, loadDestination, saveDestination, validateMapping, profileById, savedUrlById } from "./mapping.js?v=1.8.0";
+import { isAnalogAction, isTouchAction, analogPoint, analogJointLabel, normalizeTouch, pointInRect, ANALOG_JOINTS, ANALOG_RADIUS_DEFAULT, ANALOG_DEADZONE_DEFAULT, ANALOG_RANGE_DEFAULT } from "./touch.js?v=1.8.0";
+import { KEY_PRESETS, comboLabel, normalizeCombo, createComboCapture } from "./keys.js?v=1.8.0";
+import { createSheet } from "./sheet.js?v=1.8.0";
 const SPEED_KEY = "pose-boxing.speed";
 const COLLAPSE_KEY = "pose-boxing.collapsed";
 const LAYOUT_KEY = "pose-boxing.layout";
@@ -38,6 +38,17 @@ const TOUCH_PICK_HINT = "Toca el área de juego para colocar el toque";
 const TOUCH_PICK_CANCEL = "Cancelar toque";
 const KIND_KEYS_LABEL = "Tecla";
 const KIND_TOUCH_LABEL = "Toque";
+const KIND_ANALOG_LABEL = "Analógico";
+const SAVE_ANALOG_LABEL = "Guardar analógico";
+const ANALOG_AXIS_X = "Eje X";
+const ANALOG_AXIS_Y = "Eje Y";
+const ANALOG_NO_AXIS = "Sin eje";
+const ANALOG_INVERT = "Invertir";
+const ANALOG_DEADZONE = "Zona muerta";
+const ANALOG_RANGE = "Rango";
+const ANALOG_RADIUS = "Radio";
+const ANALOG_DEG = "°";
+const ANALOG_CENTER = "Centro";
 const PLACE_TOUCH_LABEL = "Colocar toque";
 const SAVE_KEYS_LABEL = "Guardar tecla";
 const SAVE_TOUCH_LABEL = "Guardar toque";
@@ -172,8 +183,12 @@ const dispatcher = createComboDispatcher({
 const activeTokens = new Set();
 const holdRef = new Map();
 const heldTouch = new Set();
+const analogState = new Map();
 let assignToken = null;
-let assignDraft = { kind: "keys", keys: [], mode: TRIGGER.PRESS, x: null, y: null };
+function defaultAssignDraft() {
+  return { kind: "keys", keys: [], mode: TRIGGER.PRESS, x: null, y: null, radius: ANALOG_RADIUS_DEFAULT, axisXJoint: "", axisXInvert: false, axisXDeadzone: ANALOG_DEADZONE_DEFAULT, axisXRange: ANALOG_RANGE_DEFAULT, axisYJoint: "", axisYInvert: false, axisYDeadzone: ANALOG_DEADZONE_DEFAULT, axisYRange: ANALOG_RANGE_DEFAULT };
+}
+let assignDraft = defaultAssignDraft();
 let running = false;
 let source = null;
 let lastFrame = null;
@@ -221,9 +236,29 @@ function modeLabel(combo) {
   if (!combo) return "";
   return combo.mode === TRIGGER.HOLD ? MODE_HOLD_LABEL : MODE_PRESS_LABEL;
 }
+function analogAxisText(axisName, axis) {
+  if (!axis) return "";
+  const label = analogJointLabel(axis.joint);
+  if (!label) return "";
+  return axisName + " " + label + (axis.invert ? " · " + ANALOG_INVERT : "");
+}
+function analogActionText(action) {
+  const parts = [];
+  if (action.axisX) parts.push(analogAxisText(ANALOG_AXIS_X, action.axisX));
+  if (action.axisY) parts.push(analogAxisText(ANALOG_AXIS_Y, action.axisY));
+  return KIND_ANALOG_LABEL + (parts.length ? " · " + parts.join(" · ") : "");
+}
+function analogDraftText() {
+  const parts = [];
+  if (assignDraft.axisXJoint) parts.push(ANALOG_AXIS_X + " " + analogJointLabel(assignDraft.axisXJoint) + (assignDraft.axisXInvert ? " · " + ANALOG_INVERT : ""));
+  if (assignDraft.axisYJoint) parts.push(ANALOG_AXIS_Y + " " + analogJointLabel(assignDraft.axisYJoint) + (assignDraft.axisYInvert ? " · " + ANALOG_INVERT : ""));
+  const center = assignDraft.x === null || assignDraft.y === null ? TOUCH_NO_POINT : ANALOG_CENTER + " " + Math.round(assignDraft.x * 100) + "% " + Math.round(assignDraft.y * 100) + "%";
+  return KIND_ANALOG_LABEL + " · " + center + (parts.length ? " · " + parts.join(" · ") : "");
+}
 function comboText(token) {
   const action = actionFor(mapping, token);
   if (!action) return "Sin asignar";
+  if (isAnalogAction(action)) return analogActionText(action);
   if (isTouchAction(action)) return "Toque " + Math.round(action.x * 100) + "% " + Math.round(action.y * 100) + "% · " + modeLabel(action);
   return comboLabel(action.keys) + " · " + modeLabel(action);
 }
@@ -232,6 +267,7 @@ function touchPreviewText() {
   return "Toque " + Math.round(assignDraft.x * 100) + "% " + Math.round(assignDraft.y * 100) + "%";
 }
 function assignPreviewText() {
+  if (assignDraft.kind === "analog") return analogDraftText();
   const base = assignDraft.kind === "touch" ? touchPreviewText() : (assignDraft.keys.length ? comboLabel(assignDraft.keys) : "Elige las teclas");
   if (assignDraft.kind !== "touch" && !assignDraft.keys.length) return base;
   return base + " · " + modeLabel(assignDraft);
@@ -266,15 +302,21 @@ function refreshAssignPanel() {
   if (holdBtn) holdBtn.setAttribute("aria-pressed", assignDraft.mode === TRIGGER.HOLD ? "true" : "false");
   const keysBtn = row.querySelector('[data-kind="keys"]');
   const touchBtn = row.querySelector('[data-kind="touch"]');
+  const analogBtn = row.querySelector('[data-kind="analog"]');
   if (keysBtn) keysBtn.setAttribute("aria-pressed", assignDraft.kind === "keys" ? "true" : "false");
   if (touchBtn) touchBtn.setAttribute("aria-pressed", assignDraft.kind === "touch" ? "true" : "false");
+  if (analogBtn) analogBtn.setAttribute("aria-pressed", assignDraft.kind === "analog" ? "true" : "false");
 }
 function closeAssign() {
   comboCapture.stop();
   closeTouchPick();
   assignToken = null;
-  assignDraft = { kind: "keys", keys: [], mode: TRIGGER.PRESS, x: null, y: null };
+  assignDraft = defaultAssignDraft();
   renderMapping();
+}
+function axisDraftFrom(action, axis) {
+  if (!action || !axis) return { joint: "", invert: false, deadzone: ANALOG_DEADZONE_DEFAULT, range: ANALOG_RANGE_DEFAULT };
+  return { joint: axis.joint, invert: axis.invert === true, deadzone: axis.deadzone, range: axis.range };
 }
 function openAssign(token, item) {
   comboCapture.stop();
@@ -285,16 +327,59 @@ function openAssign(token, item) {
   }
   assignToken = token;
   const action = actionFor(mapping, token);
-  if (action && isTouchAction(action)) {
-    assignDraft = { kind: "touch", keys: [], mode: action.mode === TRIGGER.HOLD ? TRIGGER.HOLD : TRIGGER.PRESS, x: action.x, y: action.y };
+  if (action && isAnalogAction(action)) {
+    const dx = axisDraftFrom(action, action.axisX);
+    const dy = axisDraftFrom(action, action.axisY);
+    assignDraft = {
+      kind: "analog",
+      keys: [],
+      mode: TRIGGER.PRESS,
+      x: action.x,
+      y: action.y,
+      radius: action.radius,
+      axisXJoint: dx.joint,
+      axisXInvert: dx.invert,
+      axisXDeadzone: dx.deadzone,
+      axisXRange: dx.range,
+      axisYJoint: dy.joint,
+      axisYInvert: dy.invert,
+      axisYDeadzone: dy.deadzone,
+      axisYRange: dy.range,
+    };
+  } else if (action && isTouchAction(action)) {
+    assignDraft = Object.assign(defaultAssignDraft(), { kind: "touch", keys: [], mode: action.mode === TRIGGER.HOLD ? TRIGGER.HOLD : TRIGGER.PRESS, x: action.x, y: action.y });
   } else {
-    assignDraft = { kind: "keys", keys: action ? action.keys.slice() : [], mode: action && action.mode === TRIGGER.HOLD ? TRIGGER.HOLD : TRIGGER.PRESS, x: null, y: null };
+    assignDraft = Object.assign(defaultAssignDraft(), { kind: "keys", keys: action ? action.keys.slice() : [], mode: action && action.mode === TRIGGER.HOLD ? TRIGGER.HOLD : TRIGGER.PRESS, x: null, y: null });
   }
   renderMapping();
   comboCapture.start();
 }
+function neutralAnglesFor(token) {
+  const parsed = parseToken(token);
+  if (!parsed) return {};
+  const pose = poseById(parsed.id);
+  if (!pose || !pose.pts || !pose.pts.length) return {};
+  return targetJointAngles(pose.pts) || {};
+}
+function buildAnalogAxis(joint, invert, deadzone, range, neutrals) {
+  if (!joint) return null;
+  const neutral = neutrals[joint];
+  if (typeof neutral !== "number" || !Number.isFinite(neutral)) return null;
+  const d = typeof deadzone === "number" && Number.isFinite(deadzone) ? deadzone : ANALOG_DEADZONE_DEFAULT;
+  const r = typeof range === "number" && Number.isFinite(range) ? range : ANALOG_RANGE_DEFAULT;
+  if (!(r > d)) return null;
+  return { joint, invert: invert === true, deadzone: d, range: r, neutral };
+}
 function saveAssign(token) {
-  if (assignDraft.kind === "touch") {
+  if (assignDraft.kind === "analog") {
+    if (assignDraft.x === null || assignDraft.y === null) return;
+    if (!assignDraft.axisXJoint && !assignDraft.axisYJoint) return;
+    const neutrals = neutralAnglesFor(token);
+    const axisX = buildAnalogAxis(assignDraft.axisXJoint, assignDraft.axisXInvert, assignDraft.axisXDeadzone, assignDraft.axisXRange, neutrals);
+    const axisY = buildAnalogAxis(assignDraft.axisYJoint, assignDraft.axisYInvert, assignDraft.axisYDeadzone, assignDraft.axisYRange, neutrals);
+    if (!axisX && !axisY) return;
+    setAction(mapping, token, { analog: true, x: assignDraft.x, y: assignDraft.y, radius: assignDraft.radius, axisX, axisY });
+  } else if (assignDraft.kind === "touch") {
     if (assignDraft.x === null || assignDraft.y === null) return;
     setAction(mapping, token, { touch: true, x: assignDraft.x, y: assignDraft.y, mode: assignDraft.mode });
   } else {
@@ -321,6 +406,148 @@ function staleForToken(token) {
   }
   const pose = library.poses.find((p) => p.id === parsed.id);
   return !!pose && isStaleFeatures(pose);
+}
+function buildAnalogControls(token) {
+  const wrap = document.createElement("div");
+  const axes = [
+    { title: ANALOG_AXIS_X, joint: assignDraft.axisXJoint, invert: assignDraft.axisXInvert, deadzone: assignDraft.axisXDeadzone, range: assignDraft.axisXRange, key: "X" },
+    { title: ANALOG_AXIS_Y, joint: assignDraft.axisYJoint, invert: assignDraft.axisYInvert, deadzone: assignDraft.axisYDeadzone, range: assignDraft.axisYRange, key: "Y" },
+  ];
+  axes.forEach((axisCfg) => {
+    const box = document.createElement("div");
+    box.className = "analog-axis";
+    const title = document.createElement("div");
+    title.className = "analog-title";
+    title.textContent = axisCfg.title;
+    box.appendChild(title);
+    const selectRow = document.createElement("div");
+    selectRow.className = "analog-row";
+    const select = document.createElement("select");
+    select.dataset.axis = axisCfg.key;
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = ANALOG_NO_AXIS;
+    select.appendChild(none);
+    ANALOG_JOINTS.forEach((joint) => {
+      const opt = document.createElement("option");
+      opt.value = joint.id;
+      opt.textContent = joint.label;
+      select.appendChild(opt);
+    });
+    select.value = axisCfg.joint || "";
+    select.setAttribute("aria-label", axisCfg.title);
+    select.addEventListener("change", () => {
+      if (axisCfg.key === "X") assignDraft.axisXJoint = select.value;
+      else assignDraft.axisYJoint = select.value;
+      renderMapping();
+    });
+    selectRow.appendChild(select);
+    box.appendChild(selectRow);
+    if (axisCfg.joint) {
+      const params = document.createElement("div");
+      params.className = "analog-row";
+      const dzLabel = document.createElement("label");
+      dzLabel.textContent = ANALOG_DEADZONE;
+      const dzInput = document.createElement("input");
+      dzInput.type = "number";
+      dzInput.dataset.axis = axisCfg.key;
+      dzInput.dataset.field = "deadzone";
+      dzInput.min = "0";
+      dzInput.max = "60";
+      dzInput.step = "1";
+      dzInput.value = String(axisCfg.deadzone);
+      dzInput.setAttribute("aria-label", ANALOG_DEADZONE);
+      const dzUnit = document.createElement("span");
+      dzUnit.className = "analog-unit";
+      dzUnit.textContent = ANALOG_DEG;
+      const dzPair = document.createElement("span");
+      dzPair.className = "analog-pair";
+      const rgPair = document.createElement("span");
+      rgPair.className = "analog-pair";
+      const rgLabel = document.createElement("label");
+      rgLabel.textContent = ANALOG_RANGE;
+      const rgInput = document.createElement("input");
+      rgInput.type = "number";
+      rgInput.dataset.axis = axisCfg.key;
+      rgInput.dataset.field = "range";
+      rgInput.min = "1";
+      rgInput.max = "180";
+      rgInput.step = "1";
+      rgInput.value = String(axisCfg.range);
+      rgInput.setAttribute("aria-label", ANALOG_RANGE);
+      const rgUnit = document.createElement("span");
+      rgUnit.className = "analog-unit";
+      rgUnit.textContent = ANALOG_DEG;
+      const check = document.createElement("label");
+      check.className = "analog-check";
+      const checkInput = document.createElement("input");
+      checkInput.type = "checkbox";
+      checkInput.checked = !!axisCfg.invert;
+      checkInput.setAttribute("aria-label", ANALOG_INVERT);
+      checkInput.addEventListener("change", () => {
+        if (axisCfg.key === "X") assignDraft.axisXInvert = checkInput.checked;
+        else assignDraft.axisYInvert = checkInput.checked;
+        refreshAssignPanel();
+      });
+      check.appendChild(checkInput);
+      check.appendChild(document.createTextNode(ANALOG_INVERT));
+      const applyNumber = (input, isDeadzone) => {
+        const value = parseFloat(input.value);
+        if (!Number.isFinite(value)) return;
+        if (axisCfg.key === "X") {
+          if (isDeadzone) assignDraft.axisXDeadzone = value;
+          else assignDraft.axisXRange = value;
+        } else {
+          if (isDeadzone) assignDraft.axisYDeadzone = value;
+          else assignDraft.axisYRange = value;
+        }
+        refreshAssignPanel();
+      };
+      dzInput.addEventListener("input", () => applyNumber(dzInput, true));
+      rgInput.addEventListener("input", () => applyNumber(rgInput, false));
+      params.appendChild(dzPair);
+      dzPair.appendChild(dzLabel);
+      dzPair.appendChild(dzInput);
+      dzPair.appendChild(dzUnit);
+      params.appendChild(rgPair);
+      rgPair.appendChild(rgLabel);
+      rgPair.appendChild(rgInput);
+      rgPair.appendChild(rgUnit);
+      params.appendChild(check);
+      box.appendChild(params);
+    }
+    wrap.appendChild(box);
+  });
+  const centerRow = document.createElement("div");
+  centerRow.className = "analog-row";
+  const placeBtn = document.createElement("button");
+  placeBtn.type = "button";
+  placeBtn.textContent = PLACE_TOUCH_LABEL;
+  placeBtn.addEventListener("click", () => openTouchPick());
+  const radiusLabel = document.createElement("label");
+  radiusLabel.textContent = ANALOG_RADIUS;
+  const radiusInput = document.createElement("input");
+  radiusInput.type = "number";
+  radiusInput.min = "3";
+  radiusInput.max = "25";
+  radiusInput.step = "1";
+  radiusInput.value = String(Math.round(assignDraft.radius * 100));
+  radiusInput.setAttribute("aria-label", ANALOG_RADIUS);
+  radiusInput.addEventListener("input", () => {
+    const value = parseFloat(radiusInput.value);
+    if (!Number.isFinite(value)) return;
+    assignDraft.radius = Math.min(0.25, Math.max(0.03, value / 100));
+    refreshAssignPanel();
+  });
+  const radiusUnit = document.createElement("span");
+  radiusUnit.className = "analog-unit";
+  radiusUnit.textContent = "%";
+  centerRow.appendChild(placeBtn);
+  centerRow.appendChild(radiusLabel);
+  centerRow.appendChild(radiusInput);
+  centerRow.appendChild(radiusUnit);
+  wrap.appendChild(centerRow);
+  return wrap;
 }
 function renderMapping() {
   mappingEl.textContent = "";
@@ -389,6 +616,7 @@ function renderMapping() {
       removeBtn.type = "button";
       removeBtn.textContent = REMOVE_LABEL;
       removeBtn.addEventListener("click", () => {
+        releaseAnalogToken(token);
         removeAction(mapping, token);
         persistMapping();
         if (assignToken === token) { comboCapture.stop(); closeTouchPick(); assignToken = null; }
@@ -421,6 +649,16 @@ function renderMapping() {
       touchBtn.addEventListener("click", () => { assignDraft.kind = "touch"; comboCapture.stop(); renderMapping(); });
       kindRow.appendChild(keysBtn);
       kindRow.appendChild(touchBtn);
+      let analogBtn = null;
+      if (kind === "pose") {
+        analogBtn = document.createElement("button");
+        analogBtn.type = "button";
+        analogBtn.textContent = KIND_ANALOG_LABEL;
+        analogBtn.dataset.kind = "analog";
+        analogBtn.setAttribute("aria-pressed", assignDraft.kind === "analog" ? "true" : "false");
+        analogBtn.addEventListener("click", () => { assignDraft.kind = "analog"; comboCapture.stop(); renderMapping(); });
+        kindRow.appendChild(analogBtn);
+      }
       panel.appendChild(kindRow);
       const modeRow = document.createElement("div");
       modeRow.className = "mode-row";
@@ -438,8 +676,10 @@ function renderMapping() {
       holdBtn.addEventListener("click", () => { assignDraft.mode = TRIGGER.HOLD; refreshAssignPanel(); });
       modeRow.appendChild(pressBtn);
       modeRow.appendChild(holdBtn);
-      panel.appendChild(modeRow);
-      if (assignDraft.kind === "touch") {
+      if (assignDraft.kind !== "analog") panel.appendChild(modeRow);
+      if (assignDraft.kind === "analog") {
+        panel.appendChild(buildAnalogControls(token));
+      } else if (assignDraft.kind === "touch") {
         const touchRow = document.createElement("div");
         touchRow.className = "row";
         const placeBtn = document.createElement("button");
@@ -476,7 +716,7 @@ function renderMapping() {
       actionRow.className = "row";
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
-      saveBtn.textContent = assignDraft.kind === "touch" ? SAVE_TOUCH_LABEL : SAVE_KEYS_LABEL;
+      saveBtn.textContent = assignDraft.kind === "analog" ? SAVE_ANALOG_LABEL : assignDraft.kind === "touch" ? SAVE_TOUCH_LABEL : SAVE_KEYS_LABEL;
       saveBtn.addEventListener("click", () => saveAssign(token));
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";
@@ -649,6 +889,7 @@ function setDestination(nextId) {
   }
   const wasWeb = isWebAdapter(adapter);
   dispatcher.releaseAll(adapter);
+  releaseAllAnalog();
   if (wasWeb && isNative()) postNativeClose();
   if (!isNative() && wasWeb) {
     webFrame.removeAttribute("src");
@@ -900,9 +1141,62 @@ function syncSheetTouchMarkers() {
   const list = [];
   Object.keys(mapping || {}).forEach((token) => {
     const action = actionFor(mapping, token);
-    if (action && isTouchAction(action)) list.push({ token, x: action.x, y: action.y });
+    if (action && isAnalogAction(action)) list.push({ token, x: action.x, y: action.y, label: KIND_ANALOG_LABEL });
+    else if (action && isTouchAction(action)) list.push({ token, x: action.x, y: action.y });
   });
   sheet.setTouchMarkers(list);
+}
+function analogAngles(frame) {
+  const angles = {};
+  if (!frame || !frame.landmarks) return angles;
+  try {
+    jointAngles(frame.landmarks).forEach((entry) => {
+      if (entry && entry.joint && typeof entry.angleDeg === "number" && Number.isFinite(entry.angleDeg)) angles[entry.joint] = entry.angleDeg;
+    });
+  } catch (e) {}
+  return angles;
+}
+function releaseAnalogToken(token) {
+  const held = analogState.get(token);
+  if (!held) return;
+  dispatcher.analogEnd(adapter, token, { x: held.x, y: held.y });
+  analogState.delete(token);
+  sheet.setTouchHeld(token, false);
+}
+function releaseAllAnalog() {
+  Array.from(analogState.keys()).forEach((token) => releaseAnalogToken(token));
+}
+function syncAnalog(frame) {
+  Object.keys(mapping || {}).forEach((token) => {
+    const action = actionFor(mapping, token);
+    if (!action || !isAnalogAction(action)) return;
+    const wanted = activeTokens.has(token);
+    const held = analogState.get(token);
+    if (!wanted) {
+      if (held) releaseAnalogToken(token);
+      return;
+    }
+    const angles = analogAngles(frame);
+    const stageW = gameStage.clientWidth || 1;
+    const stageH = gameStage.clientHeight || 1;
+    if (!held) {
+      dispatcher.analogStart(adapter, token, { x: action.x, y: action.y });
+      analogState.set(token, { x: action.x, y: action.y });
+      sheet.setTouchHeld(token, true);
+    }
+    const point = analogPoint(action, angles, stageW, stageH);
+    if (!point) return;
+    const current = analogState.get(token);
+    if (!current) return;
+    if (Math.abs(point.x - current.x) > 0.002 || Math.abs(point.y - current.y) > 0.002) {
+      dispatcher.analogMove(adapter, token, point);
+      analogState.set(token, { x: point.x, y: point.y });
+    }
+  });
+  Array.from(analogState.keys()).forEach((token) => {
+    const action = actionFor(mapping, token);
+    if (!action || !isAnalogAction(action)) releaseAnalogToken(token);
+  });
 }
 function triggerable() {
   return !engine.calibrating() && !engine.capturing();
@@ -915,7 +1209,7 @@ engine.on("pose", (p) => {
   syncTouchHolds();
   if (p.type !== "enter" || !triggerable()) return;
   const action = actionFor(mapping, token);
-  if (!action || action.mode === TRIGGER.HOLD) return;
+  if (!action || action.mode === TRIGGER.HOLD || isAnalogAction(action)) return;
   if (isTouchAction(action)) dispatcher.touchPulse(adapter, action);
   else dispatcher.pulse(adapter, action);
 });
@@ -923,7 +1217,7 @@ engine.on("rep", (r) => {
   focusId = r.movement;
   if (!triggerable()) return;
   const action = actionFor(mapping, "movement:" + r.movement);
-  if (!action) return;
+  if (!action || isAnalogAction(action)) return;
   if (isTouchAction(action)) dispatcher.touchPulse(adapter, action);
   else dispatcher.pulse(adapter, action);
 });
@@ -1144,6 +1438,7 @@ function setRunning(on, src) {
     alertEl.hidden = true;
     activeTokens.clear();
     holdRef.clear();
+    releaseAllAnalog();
   }
   renderCameraChrome();
 }
@@ -1201,6 +1496,7 @@ engine.on("frame", (frame) => {
   overlay.updateAlert(frame, running);
   renderHands(frame.hands);
   renderCaptureUI(frame.capture);
+  syncAnalog(frame);
 });
 engine.on("capture", (c) => {
   if (c.result === CAPTURE_RESULT.CAPTURED) {

@@ -1,6 +1,6 @@
-import { TRIGGER, cloneCombo, defaultCombosFor, getAdapter, originOfUrl, hostnameOfUrl, normalizeUrl } from "./adapters.js?v=1.7.0";
-import { normalizeCombo } from "./keys.js?v=1.7.0";
-import { isTouchAction, normalizeTouch } from "./touch.js?v=1.7.0";
+import { TRIGGER, cloneCombo, defaultCombosFor, getAdapter, originOfUrl, hostnameOfUrl, normalizeUrl } from "./adapters.js?v=1.8.0";
+import { normalizeCombo } from "./keys.js?v=1.8.0";
+import { isAnalogAction, isTouchAction, normalizeAnalog, normalizeTouch } from "./touch.js?v=1.8.0";
 export const MAPPING_KEY_PREFIX = "pose-boxing.mapping.";
 export const LEGACY_MAPPING_KEY = "pose-boxing.mapping";
 export const PROFILES_KEY = "pose-boxing.profiles";
@@ -89,6 +89,7 @@ export function cleanMappingValue(raw, adapter) {
   return out;
 }
 export function cloneAction(value) {
+  if (isAnalogAction(value)) return normalizeAnalog(value);
   if (isTouchAction(value)) return normalizeTouch(value);
   return cloneCombo(value);
 }
